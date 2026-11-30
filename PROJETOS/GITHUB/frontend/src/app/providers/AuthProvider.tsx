@@ -3,6 +3,7 @@ import { userHasPermission } from "@/services/accessControl";
 import { loadSessionUser } from "@/services/domainRepository";
 import {
   encerrarSessaoServidor,
+  entrarPeloPortal,
   iniciarSessaoServidor,
   LoginRecusadoServidor,
   observarSessao,
@@ -60,7 +61,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    void uidSessaoSalva()
+    // Veio do portal "Meus sistemas" (login central, 30/11/2026): entra com o
+    // token da ponte e carrega o cadastro igual ao login com senha.
+    void entrarPeloPortal()
+      .catch(() => null)
+      .then(async (uidPortal) => {
+        if (!uidPortal) return uidSessaoSalva();
+        const portalUser = await loadSessionUser(uidPortal).catch(() => null);
+        if (portalUser && active) {
+          userRef.current = portalUser;
+          setUser(portalUser);
+        }
+        return uidPortal;
+      })
       .catch(() => null)
       .then((uid) => {
         if (!active) return;

@@ -38,6 +38,7 @@ import { todayISO } from "@/utils/format";
 import { compareText } from "@/utils/sort";
 import logo from "@/assets/images/logo-empresas.png";
 import NewHiresMenu from "./NewHiresMenu";
+import { URL_PORTAL, veioDoPortal } from "@/services/firebaseSession";
 import TrocarSenhaModal from "./TrocarSenhaModal";
 import "./layout.css";
 import { alertsToNotify } from "@/modules/notifications/utils";
@@ -470,6 +471,9 @@ export default function Layout() {
             <Moon size={15} aria-hidden="true" />
           </div>
           <div className="brand-status"><span /><strong>{user?.position || user?.role || "Perfil"}</strong></div>
+          {veioDoPortal() ? (
+            <a className="logout-button is-quiet" href={URL_PORTAL} style={{ textDecoration: "none" }}><LayoutDashboard size={17} />Meus sistemas</a>
+          ) : null}
           <button className="logout-button is-quiet" type="button" onClick={() => setTrocarSenhaAberto(true)}><KeyRound size={17} />Trocar senha</button>
           <button className="logout-button" type="button" onClick={handleLogout}><LogOut size={17} />Sair</button>
         </div>

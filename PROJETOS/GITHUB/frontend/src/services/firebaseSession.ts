@@ -50,6 +50,39 @@ export async function cabecalhoSessaoDP(): Promise<Record<string, string>> {
   }
 }
 
+// LOGIN CENTRAL (30/11/2026): o portal "Meus sistemas" (sistemamacro-login.web.app)
+// abre o DP com "#login-central=<token>" — custom token DESTE projeto gerado pela
+// function ponte do login central (uid = id do systemUsers, claim dp: true, igual
+// ao entrarDP). Entra com ele e devolve o uid; null se não veio do portal ou falhou.
+const VEIO_DO_PORTAL = "macro-dp:veioDoPortal";
+export const URL_PORTAL: string = import.meta.env.VITE_PORTAL_URL || "https://sistemamacro-login.web.app";
+
+export async function entrarPeloPortal(): Promise<string | null> {
+  const m = window.location.hash.match(/login-central=([^&]+)/);
+  if (!m || !firebaseApp) return null;
+  window.history.replaceState(null, "", window.location.pathname + window.location.search);
+  try {
+    const cred = await signInWithCustomToken(getAuth(firebaseApp), decodeURIComponent(m[1]));
+    try {
+      window.localStorage.setItem(VEIO_DO_PORTAL, "1");
+    } catch {
+      /* sem armazenamento: só não mostra o botão */
+    }
+    return cred.user.uid;
+  } catch (error) {
+    console.error("Login central: token recusado", error);
+    return null;
+  }
+}
+
+export function veioDoPortal(): boolean {
+  try {
+    return window.localStorage.getItem(VEIO_DO_PORTAL) === "1";
+  } catch {
+    return false;
+  }
+}
+
 // Uid da sessão já salva no navegador (espera o Firebase carregar).
 export async function uidSessaoSalva(): Promise<string | null> {
   if (!firebaseApp) return null;
