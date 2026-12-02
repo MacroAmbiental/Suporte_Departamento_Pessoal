@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Check, Plus, Trash2, X } from "lucide-react";
+import { Check, MessageSquareText, Plus, Trash2, X } from "lucide-react";
 import ConfirmModal from "@/common/components/ConfirmModal";
 import { useAuth } from "@/hooks/useAuth";
 import { useDomainData } from "@/hooks/useDomainData";
@@ -16,6 +16,8 @@ import type { Employee } from "@/types/domain";
 import { createId, formatDate, todayISO } from "@/utils/format";
 import { justificativaDoTipo, sincronizarAfastamentoSecullum } from "../data/afastamentosSecullum";
 import AfastadosSecullum from "./AfastadosSecullum";
+import AcompanhamentoModal from "./AcompanhamentoModal";
+import { useFollowupSummaries } from "../data/acompanhamento";
 import "./afastados.css";
 
 // Tipos lançados aqui. Os nomes de INSS são os mesmos de Processos: Férias
@@ -84,6 +86,10 @@ export default function AfastadosPage() {
   const [deleting, setDeleting] = useState<{ employee: Employee; entry: LeaveEntry } | null>(null);
   const [pageError, setPageError] = useState("");
   const [sendingId, setSendingId] = useState("");
+  // Acompanhamento (conversas, ligações e documentos do afastado) — 02/12/2026
+  const followups = useFollowupSummaries();
+  const [following, setFollowing] = useState<Employee | null>(null);
+  const person = useMemo(() => ({ id: user?.id || "", name: user?.name || user?.username || "" }), [user]);
 
   const companyName = useMemo(() => new Map(data.companies.map((company) => [company.id, company.name])), [data.companies]);
   const activeEmployees = useMemo(
@@ -305,7 +311,19 @@ export default function AfastadosPage() {
                   <strong>{employee.name}</strong>
                   <small>{employee.role || "—"} · {companyName.get(employee.companyId) || "Empresa"}{employee.status === "terminated" ? " · desligado" : ""}</small>
                 </div>
-                <span className="afastados-count">{entries.length} registro(s)</span>
+                <div className="afastados-card-side">
+                  <span className="afastados-count">{entries.length} registro(s)</span>
+                  <button className="btn btn-secondary afastados-followup" type="button" onClick={() => setFollowing(employee)}
+                    title="Conversas, ligações e documentos do afastado">
+                    <MessageSquareText size={15} /> Acompanhamento
+                    {followups.get(employee.id) ? (
+                      <small>{followups.get(employee.id)?.contacts || 0} contato(s) · {followups.get(employee.id)?.documents || 0} doc.</small>
+                    ) : null}
+                  </button>
+                  {followups.get(employee.id)?.lastContactDate ? (
+                    <small className="afastados-last-contact">Último contato: {formatDate(followups.get(employee.id)?.lastContactDate || "")}</small>
+                  ) : null}
+                </div>
               </div>
               {entries.map((entry) => {
                 const key = `${employee.id}:${entry.periodId || entry.kind}:${entry.start}`;
@@ -411,6 +429,17 @@ export default function AfastadosPage() {
             </div>
           </div>
         </ModalPortal>
+      ) : null}
+
+      {following ? (
+        <AcompanhamentoModal
+          employee={following}
+          subtitle={`${following.role || "—"} · ${companyName.get(following.companyId) || "Empresa"}`}
+          summary={followups.get(following.id)}
+          person={person}
+          canEdit={canEdit}
+          onClose={() => setFollowing(null)}
+        />
       ) : null}
 
       {deleting ? (

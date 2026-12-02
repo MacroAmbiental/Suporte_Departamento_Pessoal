@@ -61,3 +61,12 @@
 .afastados-sync.is-ok { background: color-mix(in srgb, #e3f0fb var(--tint-keep), var(--surface)); color: color-mix(in srgb, #155a8d var(--ink-keep), #e5e7eb); }
 .afastados-sync.is-pending { background: color-mix(in srgb, #fff4e0 var(--tint-keep), var(--surface)); color: color-mix(in srgb, #9a5b00 var(--ink-keep), #e5e7eb); }
 .afastados-secullum-table tr.is-ferias-diferente td { background: color-mix(in srgb, #fde8ea var(--tint-keep), var(--surface)); }
+
+/* Acompanhamento do afastado (02/12/2026) */
+.afastados-card-side { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.afastados-followup { display: inline-flex; align-items: center; gap: 6px; }
+.afastados-followup small { color: var(--text-muted); font-size: 11px; font-weight: 600; }
+.afastados-last-contact { flex-basis: 100%; text-align: right; color: var(--text-muted); font-size: 12px; }
+.afastados-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.afastados-tab { border: 1px solid var(--border, #d7dee8); background: var(--surface, #fff); color: inherit; border-radius: 999px; padding: 6px 12px; font-weight: 600; font-size: 13px; cursor: pointer; }
+.afastados-tab.is-active { background: color-mix(in srgb, #15314d var(--ink-keep), #2563eb); border-color: transparent; color: #fff; }

@@ -33,6 +33,7 @@ type TeamGroupFor = (record: TimeRecord | undefined, employee: Employee | undefi
 const stageLabel = (stage?: AbandonmentStage) => abandonmentStages.find((item) => item.id === stage)?.label || stage || "";
 // Dias corridos desde a última ação no caso: acima disso o cartão fica em destaque.
 const STALE_DAYS = 2;
+const CLOSED_DEFAULT_DAYS = 7;
 
 function daysSince(iso: string, today: string) {
   return iso ? calendarDaysSince(iso.slice(0, 10), today) - 1 : 0;
@@ -59,6 +60,8 @@ export function AbandonmentBoard({ employees, employeeById, companies, savedDayT
   const canEdit = userHasPermission(user, "abandonment", "edit");
   const companyName = useCallback((id: string) => companies.find((company) => company.id === id)?.name || "", [companies]);
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
+  // Encerrados (02/12/2026): a coluna mostra só a última semana; os 45 dias ficam a um clique.
+  const [showAllClosed, setShowAllClosed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -74,9 +77,9 @@ export function AbandonmentBoard({ employees, employeeById, companies, savedDayT
     const map = new Map<AbandonmentStage, AbandonmentCase[]>();
     board.openCases.forEach((item) => map.set(item.stage, [...(map.get(item.stage) || []), item]));
     map.forEach((list) => list.sort((left, right) => left.stageChangedAt.localeCompare(right.stageChangedAt)));
-    map.set("closed", closedRecently);
+    map.set("closed", showAllClosed ? closedRecently : closedRecently.filter((item) => daysSince(closedDate(item), today) <= CLOSED_DEFAULT_DAYS));
     return map;
-  }, [board.openCases, closedRecently]);
+  }, [board.openCases, closedRecently, showAllClosed, closedDate, today]);
   const selectedCase = board.cases.find((item) => item.id === selectedCaseId) || null;
 
   async function assume(streak: AbsenceStreak) {
@@ -139,7 +142,17 @@ export function AbandonmentBoard({ employees, employeeById, companies, savedDayT
           return (
             <div className={`abandonment-column ${stage.id === "closed" ? "is-closed" : ""}`} key={stage.id}>
               <h3>{stage.label} <b>{list.length}</b></h3>
-              <small>{stage.id === "closed" ? "Encerrados nos últimos 45 dias" : stage.hint}</small>
+              <small>{stage.id === "closed" ? `Encerrados nos últimos ${showAllClosed ? 45 : CLOSED_DEFAULT_DAYS} dias` : stage.hint}</small>
+              {stage.id === "closed" && closedRecently.length > list.length ? (
+                <button type="button" className="abandonment-link" onClick={() => setShowAllClosed(true)}>
+                  Mostrar os dos últimos 45 dias ({closedRecently.length})
+                </button>
+              ) : null}
+              {stage.id === "closed" && showAllClosed ? (
+                <button type="button" className="abandonment-link" onClick={() => setShowAllClosed(false)}>
+                  Mostrar só os últimos {CLOSED_DEFAULT_DAYS} dias
+                </button>
+              ) : null}
               {list.map((item) => {
                 const streak = board.streakByEmployee.get(item.employeeId);
                 const dismissedOn = dismissedDateByCase.get(item.id);
