@@ -1068,6 +1068,9 @@ export const atualizarFlagsSecullum = onCall(
  * Conferido no Secullum em 03/12 (funcionário 169, 01/10): o POST da própria tela
  * manda o registro inteiro só com "Observacoes" trocado. Aqui: lê o dia, troca
  * só esse campo, grava e confere que nada além dele mudou.
+ * 03/12 (tarde): também AJUSTE ("Ajuste", gravado com sinal "+HH:MM", só positivo)
+ * e ABONO ("Abono2", "HH:MM") — mesmos campos que o DP já usava à mão no Secullum.
+ * Cada campo é opcional; só os enviados são trocados. Vazio apaga lá.
  */
 export const atualizarObservacaoSecullum = onCall(
   {
@@ -1079,18 +1082,25 @@ export const atualizarObservacaoSecullum = onCall(
     const entrada = (request.data ?? {}) as Record<string, unknown>;
     const cpf = onlyDigits(entrada.cpf);
     const data = entrada.data;
-    const observacao = typeof entrada.observacao === "string" ? entrada.observacao.trim() : null;
+    const opcional = (v: unknown) => (typeof v === "string" ? v.trim() : undefined);
+    const observacao = opcional(entrada.observacao);
+    const ajuste = opcional(entrada.ajuste);
+    const abono = opcional(entrada.abono);
+    const horaValida = (v: string | undefined) => v === undefined || v === "" || /^\d{2}:[0-5]\d$/.test(v);
     if (cpf.length !== 11 || typeof data !== "string" ||
       !/^\d{4}-\d{2}-\d{2}$/.test(data) ||
       !Number.isFinite(Date.parse(`${data}T12:00:00Z`)) ||
       new Date(`${data}T12:00:00Z`).toISOString().slice(0, 10) !== data ||
-      observacao === null) {
-      throw new HttpsError("invalid-argument", "Informe CPF, data válida e a observação.");
+      (observacao === undefined && ajuste === undefined && abono === undefined)) {
+      throw new HttpsError("invalid-argument", "Informe CPF, data válida e o que mudar (observação, ajuste ou abono).");
+    }
+    if (!horaValida(ajuste) || !horaValida(abono)) {
+      throw new HttpsError("invalid-argument", "Ajuste e abono vão no formato HH:mm (só positivo).");
     }
     if (data < INICIO_JUSTIFICATIVAS_SECULLUM) {
       throw new HttpsError("failed-precondition", "Dias anteriores à integração não são lançados no Secullum.");
     }
-    if (observacao.length > 255) {
+    if (observacao !== undefined && observacao.length > 255) {
       throw new HttpsError("invalid-argument", "A observação passa de 255 caracteres (limite do Secullum).");
     }
     const token = await getToken();
@@ -1148,19 +1158,32 @@ export const atualizarObservacaoSecullum = onCall(
       const registro = encontrados[0];
       if ((registro.Id === null || registro.Id === undefined || !Number.isSafeInteger(Number(registro.Id)) || Number(registro.Id) < 0) ||
         !(registro.Versao === null || (typeof registro.Versao === "string" && registro.Versao.length > 0)) ||
-        !("Observacoes" in registro) ||
-        !(registro.Observacoes === null || typeof registro.Observacoes === "string") ||
+        !["Observacoes", "Ajuste", "Abono2"].every((campo) =>
+          campo in registro && (registro[campo] === null || typeof registro[campo] === "string")) ||
         Object.keys(registro).length < 80) {
         throw new HttpsError("failed-precondition", "Registro incompleto para atualização segura.");
       }
       return registro;
     };
     const texto = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+    // Hora do Secullum para comparar: "+01:33" → "01:33"; vazio/"00:00" → "".
+    const hora = (v: unknown) => {
+      const t = texto(v).replace(/^\+/, "");
+      return t === "00:00" ? "" : t;
+    };
+    // Campo do Secullum → valor pedido, valor para gravar e como comparar.
+    const pedidos = [
+      observacao === undefined ? null : { campo: "Observacoes", alvo: observacao, gravar: observacao, ler: texto },
+      ajuste === undefined ? null : { campo: "Ajuste", alvo: hora(ajuste), gravar: hora(ajuste) ? `+${hora(ajuste)}` : null, ler: hora },
+      abono === undefined ? null : { campo: "Abono2", alvo: hora(abono), gravar: hora(abono) || null, ler: hora },
+    ].filter((p): p is { campo: string; alvo: string; gravar: string | null; ler: (v: unknown) => string } => p !== null);
     const antes = await lerRegistro();
-    if (texto(antes.Observacoes) === observacao) {
+    const mudar = pedidos.filter((p) => p.ler(antes[p.campo]) !== p.alvo);
+    if (mudar.length === 0) {
       return { ok: true, modo: "sem-alteracao", enviado: false, observacaoPersistida: true, alteracoesColaterais: [] };
     }
-    const preparado: Record<string, unknown> = { ...antes, Observacoes: observacao };
+    const preparado: Record<string, unknown> = { ...antes };
+    for (const p of mudar) preparado[p.campo] = p.gravar;
     // Endpoint interno, não documentado. Nunca realizar retry automático.
     let post: Response;
     try {
@@ -1184,13 +1207,15 @@ export const atualizarObservacaoSecullum = onCall(
     if (Number(depois.FuncionarioId) !== funcionarioId || !String(depois.Data ?? "").startsWith(data)) {
       throw new HttpsError("failed-precondition", "Identidade do registro mudou após POST. Verificação manual obrigatória.");
     }
+    const trocados = new Set(mudar.map((p) => p.campo));
     const alteracoesColaterais = Object.keys(antes).filter((campo) =>
-      campo !== "Observacoes" && campo !== "Versao" && campo !== "Id" &&
+      !trocados.has(campo) && campo !== "Versao" && campo !== "Id" &&
       JSON.stringify(antes[campo]) !== JSON.stringify(depois[campo])
     );
-    const observacaoPersistida = texto(depois.Observacoes) === observacao;
+    // (nome mantido por compatibilidade com o front de 03/12 manhã)
+    const observacaoPersistida = mudar.every((p) => p.ler(depois[p.campo]) === p.alvo);
     console.info("[SECULLUM_OBSERVACAO]", {
-      funcionarioId, data, observacaoPersistida, alteracoesColaterais,
+      funcionarioId, data, campos: [...trocados], observacaoPersistida, alteracoesColaterais,
       httpStatus: post.status, uid: request.auth?.uid,
     });
     return {

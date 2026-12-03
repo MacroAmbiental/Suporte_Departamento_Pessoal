@@ -115,22 +115,22 @@ export async function enviarJustificativasSecullum(
 }
 
 /**
- * Coluna OBSERVAÇÃO do Ponto → coluna "Observações" do cartão ponto do
- * Secullum (function "atualizarObservacaoSecullum", 03/12/2026). Texto vazio
- * apaga a observação lá.
+ * Colunas OBSERVAÇÃO, AJUSTE e ABONO do Ponto → "Observações", "Ajuste" e
+ * "Abono 2" do cartão ponto do Secullum (function "atualizarObservacaoSecullum",
+ * 03/12/2026). Só os campos enviados mudam; vazio apaga lá.
  */
-type ObservacaoInput = { cpf: string; data: string; observacao: string };
+type CamposDiaInput = { cpf: string; data: string; observacao?: string; ajuste?: string; abono?: string };
 
-export async function gravarObservacaoSecullum(
+export async function gravarCamposDiaSecullum(
     userId: string | undefined,
-    input: ObservacaoInput
+    input: CamposDiaInput
 ): Promise<void> {
     if (!firebaseApp) {
         throw new Error("Firebase nao inicializado.");
     }
     await exigirSessaoServidor(userId);
     const callable = httpsCallable<
-        ObservacaoInput,
+        CamposDiaInput,
         { ok: boolean; observacaoPersistida: boolean; alteracoesColaterais?: string[] }
     >(
         getFunctions(firebaseApp, "southamerica-east1"),
@@ -138,9 +138,9 @@ export async function gravarObservacaoSecullum(
     );
     const resultado = await callable(input);
     if ((resultado.data.alteracoesColaterais?.length ?? 0) > 0) {
-        throw new Error("O Secullum mudou outros campos do dia junto com a observação. Confira o cartão ponto antes de repetir.");
+        throw new Error("O Secullum mudou outros campos do dia junto com a observação/ajuste/abono. Confira o cartão ponto antes de repetir.");
     }
     if (!resultado.data.ok || !resultado.data.observacaoPersistida) {
-        throw new Error("O Secullum não confirmou a observação.");
+        throw new Error("O Secullum não confirmou a gravação (observação/ajuste/abono).");
     }
 }

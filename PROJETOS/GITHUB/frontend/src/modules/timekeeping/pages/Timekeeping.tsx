@@ -70,7 +70,7 @@ import { useAuth } from "@/hooks/useAuth";
 import {
   enviarJustificativasSecullum,
   gravarFlagsSecullum,
-  gravarObservacaoSecullum,
+  gravarCamposDiaSecullum,
   INICIO_JUSTIFICATIVAS_SECULLUM,
   JUSTIFICATIVA_SECULLUM_POR_STATUS,
   type ResultadoJustificativaSecullum,
@@ -276,6 +276,22 @@ const baseColumns = [
   {
     key: "sai3",
     label: "SAÍ. 3",
+    type: "time" as const,
+    width: 120,
+    wrap: false,
+  },
+  // 03/12/2026: iguais às colunas "Ajuste" e "Abono 2" do cartão ponto do Secullum.
+  // AJUSTE soma às horas trabalhadas (pode virar extra); ABONO só cobre falta/atraso.
+  {
+    key: "ajuste",
+    label: "AJUSTE",
+    type: "time" as const,
+    width: 120,
+    wrap: false,
+  },
+  {
+    key: "abono",
+    label: "ABONO",
     type: "time" as const,
     width: 120,
     wrap: false,
@@ -664,6 +680,16 @@ function readStoredColumnOrder() {
     window.localStorage.getItem(columnOrderStorageKey) || undefined,
     [],
   );
+}
+
+// Ordem salva antes de 03/12/2026 não tem AJUSTE/ABONO: entram depois de SAÍ. 3
+// (sem isso iriam para o fim da tabela).
+function withNewPunchColumns(order: string[]) {
+  if (!order.length || (order.includes("ajuste") && order.includes("abono"))) return order;
+  const next = order.filter((key) => key !== "ajuste" && key !== "abono");
+  const anchor = next.indexOf("sai3");
+  next.splice(anchor >= 0 ? anchor + 1 : next.length, 0, "ajuste", "abono");
+  return next;
 }
 
 function applyColumnOrder<T extends { key: string }>(items: T[], order: string[]) {
@@ -1503,6 +1529,8 @@ function calculateSecullumMetrics(
   const fields = customFields || {};
   const scheduleDefaults = scheduleDefaultsForDate(employee, date, settings);
   const ent1 = hasFilledTimeValue(checkIn) ? String(checkIn) : "";
+  const ajusteMinutes = hasFilledTimeValue(fields.ajuste) ? secullumTimeToMinutes(fields.ajuste) || 0 : 0;
+  const abonoMinutes = hasFilledTimeValue(fields.abono) ? secullumTimeToMinutes(fields.abono) || 0 : 0;
   const hasAnyPunch = [
     checkIn,
     checkOut,
@@ -1510,7 +1538,7 @@ function calculateSecullumMetrics(
     fields.sai2,
     fields.ent3,
     fields.sai3,
-  ].some(hasFilledTimeValue);
+  ].some(hasFilledTimeValue) || ajusteMinutes > 0 || abonoMinutes > 0;
   // Preenchimento automático da jornada DESATIVADO: só calcula com valores
   // realmente preenchidos (o preenchimento pela programação é feito via tecla "P").
   const shouldUseDefaults = false;
@@ -1552,13 +1580,15 @@ function calculateSecullumMetrics(
     };
   }
 
+  // AJUSTE conta como hora trabalhada; ABONO só reduz a falta (não vira extra).
   const accountedMinutes =
     diffSecullumMinutes(ent1, sai1) +
     diffSecullumMinutes(ent2, sai2) +
-    diffSecullumMinutes(ent3, sai3);
+    diffSecullumMinutes(ent3, sai3) +
+    ajusteMinutes;
 
   const normalMinutes = Math.min(accountedMinutes, normalLimitMinutes);
-  const faltaMinutes = Math.max(normalLimitMinutes - accountedMinutes, 0);
+  const faltaMinutes = Math.max(normalLimitMinutes - accountedMinutes - abonoMinutes, 0);
   const extraMinutes = Math.max(accountedMinutes - normalLimitMinutes, 0);
 
   return {
@@ -2755,7 +2785,7 @@ export default function Timekeeping() {
     });
   }, [customColumns]);
   const columns = useMemo<ColumnDescriptor[]>(
-    () => applyColumnOrder(unorderedColumns, columnOrder),
+    () => applyColumnOrder(unorderedColumns, withNewPunchColumns(columnOrder)),
     [columnOrder, unorderedColumns],
   );
   const reportColumnOptions = useMemo(
@@ -4187,35 +4217,49 @@ export default function Timekeeping() {
         }
       }
 
-      // Coluna OBSERVAÇÃO → "Observações" do cartão ponto do Secullum (03/12/2026).
-      // Só quem teve a observação mudada neste salvamento; texto apagado apaga lá.
-      // Confirmada aqui, gravada depois das flags (antes do Firestore).
+      // Colunas OBSERVAÇÃO, AJUSTE e ABONO → "Observações", "Ajuste" e "Abono 2"
+      // do cartão ponto do Secullum (03/12/2026). Só o que mudou neste
+      // salvamento; apagado no DP apaga lá. Confirmado aqui, gravado depois
+      // das flags (antes do Firestore).
       const observacaoKey = observacaoColumnKey;
-      const observacaoChanges = !observacaoKey || filters.date < INICIO_JUSTIFICATIVAS_SECULLUM ? [] : recordsToWrite.flatMap((record) => {
+      const horaDp = (value?: string) => (hasFilledTimeValue(value) ? String(value).trim() : "");
+      const observacaoChanges = filters.date < INICIO_JUSTIFICATIVAS_SECULLUM ? [] : recordsToWrite.flatMap((record) => {
         const saved = timeRecordByEmployeeDate.get(`${record.employeeId}:${record.date}`);
-        const nova = String(record.customFields?.[observacaoKey] ?? "").trim();
-        const anterior = String(saved?.customFields?.[observacaoKey] ?? "").trim();
-        if (nova === anterior) return [];
+        const campos: { observacao?: string; ajuste?: string; abono?: string } = {};
+        if (observacaoKey) {
+          const nova = String(record.customFields?.[observacaoKey] ?? "").trim();
+          if (nova !== String(saved?.customFields?.[observacaoKey] ?? "").trim()) campos.observacao = nova;
+        }
+        for (const key of ["ajuste", "abono"] as const) {
+          const nova = horaDp(record.customFields?.[key]);
+          if (nova !== horaDp(saved?.customFields?.[key])) campos[key] = nova;
+        }
+        if (!Object.keys(campos).length) return [];
         const employee = employeeById.get(record.employeeId);
         const cpf = secullumOnlyDigits(employee?.cpf);
         if (cpf.length !== 11) return []; // sem CPF não existe no Secullum (ex.: PJ)
-        return [{ employeeName: employee?.name || record.employeeName || cpf, cpf, observacao: nova }];
+        return [{ employeeName: employee?.name || record.employeeName || cpf, cpf, campos }];
       });
-      const longas = observacaoChanges.filter((c) => c.observacao.length > 255);
+      const longas = observacaoChanges.filter((c) => (c.campos.observacao?.length ?? 0) > 255);
       if (longas.length) {
         window.alert(
           "Observação maior que 255 caracteres (limite do Secullum):\n\n" +
-          longas.map((c) => `${c.employeeName}: ${c.observacao.length} caracteres`).join("\n") +
+          longas.map((c) => `${c.employeeName}: ${c.campos.observacao?.length} caracteres`).join("\n") +
           "\n\nEncurte e salve de novo. O dia não foi salvo."
         );
         return;
       }
       if (observacaoChanges.length) {
+        const descreverCampos = (campos: { observacao?: string; ajuste?: string; abono?: string }) => [
+          campos.observacao === undefined ? "" : campos.observacao
+            ? `obs. "${campos.observacao.length > 50 ? `${campos.observacao.slice(0, 50)}…` : campos.observacao}"`
+            : "apagar observação",
+          campos.ajuste === undefined ? "" : campos.ajuste ? `ajuste +${campos.ajuste}` : "apagar ajuste",
+          campos.abono === undefined ? "" : campos.abono ? `abono ${campos.abono}` : "apagar abono",
+        ].filter(Boolean).join(", ");
         const confirmed = window.confirm(
-          `Atualizar ${observacaoChanges.length} observação(ões) no Secullum antes de salvar o dia?\n\n` +
-          observacaoChanges.slice(0, 10).map((c) =>
-            `${c.employeeName}: ${c.observacao ? `"${c.observacao.length > 60 ? `${c.observacao.slice(0, 60)}…` : c.observacao}"` : "apagar observação"}`
-          ).join("\n") +
+          `Atualizar observação/ajuste/abono de ${observacaoChanges.length} funcionário(s) no Secullum antes de salvar o dia?\n\n` +
+          observacaoChanges.slice(0, 10).map((c) => `${c.employeeName}: ${descreverCampos(c.campos)}`).join("\n") +
           (observacaoChanges.length > 10 ? `\n... e mais ${observacaoChanges.length - 10}` : "") +
           "\n\nSe o Secullum recusar, o dia não será salvo."
         );
@@ -4323,10 +4367,10 @@ export default function Timekeeping() {
       // a function não grava se lá já estiver igual.
       for (const change of observacaoChanges) {
         try {
-          await gravarObservacaoSecullum(user?.id, { cpf: change.cpf, data: filters.date, observacao: change.observacao });
+          await gravarCamposDiaSecullum(user?.id, { cpf: change.cpf, data: filters.date, ...change.campos });
         } catch (error) {
           if (error instanceof Error && (error.message.includes("Sessão expirada") || error.message.includes("Sem permissão") || error.message.includes("Usuário inativo"))) throw error;
-          throw new Error(`Não foi possível gravar a observação de ${change.employeeName} no Secullum. ` +
+          throw new Error(`Não foi possível gravar observação/ajuste/abono de ${change.employeeName} no Secullum. ` +
             "O dia não foi salvo no sistema; ao salvar de novo, o que já foi para o Secullum não é repetido." +
             `\n\nMotivo: ${error instanceof Error ? error.message : String(error)}`);
         }
@@ -5123,6 +5167,8 @@ export default function Timekeeping() {
       return record.customFields?.[column.key] || "00:00";
     if (["ent2", "sai2", "ent3", "sai3"].includes(column.key))
       return record.customFields?.[column.key] || "00:00";
+    if (column.key === "ajuste" || column.key === "abono")
+      return record.customFields?.[column.key] || "";
 
     if ("id" in column) return customColumnValue(employee, record, column);
     return "";
@@ -5334,7 +5380,7 @@ export default function Timekeeping() {
   function reportColumnKind(column: ColumnDescriptor): "date" | "name" | "team" | "time" | "metric" | "status" | "text" {
     if (column.key === "employee") return "name";
     if (column.key === "realTeamId" || column.key === "dayTeamId") return "team";
-    if (["checkIn", "checkOut", "ent2", "sai2", "ent3", "sai3"].includes(column.key)) return "time";
+    if (["checkIn", "checkOut", "ent2", "sai2", "ent3", "sai3", "ajuste", "abono"].includes(column.key)) return "time";
     if (["normais", "faltas", "extras", "carga", "usefulHours", "overtimeHours", "overtimePercent"].includes(column.key)) return "metric";
     if (column.key === "status") return "status";
     return "text";
@@ -7013,6 +7059,29 @@ export default function Timekeeping() {
           />
           {renderSecullumRaio(employee, "saida1", record.checkOut || "00:00")}
           {renderSecullumActions(employee, "saida1", record.checkOut || "00:00")}
+        </td>
+      );
+    }
+
+    if (column.key === "ajuste" || column.key === "abono") {
+      const value = hasFilledTimeValue(record.customFields?.[column.key]) ? String(record.customFields?.[column.key]) : "";
+      return (
+        <td key={column.key} style={{ minWidth: width, width }}>
+          <input
+            className="table-input"
+            type="time"
+            disabled={busy}
+            title={column.key === "ajuste"
+              ? "Horas a mais contadas como trabalhadas (igual ao Ajuste do Secullum)"
+              : "Horas abonadas: cobre atraso/falta sem virar extra (igual ao Abono 2 do Secullum)"}
+            style={value ? { fontWeight: 700, color: "#0b7a55" } : undefined}
+            value={value}
+            onChange={(event) =>
+              void saveRecord(employee, {
+                customFields: { [column.key]: event.target.value || "" },
+              })
+            }
+          />
         </td>
       );
     }
