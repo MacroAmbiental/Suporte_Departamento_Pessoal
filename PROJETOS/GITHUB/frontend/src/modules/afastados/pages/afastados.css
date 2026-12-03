@@ -23,7 +23,12 @@
 .afastados-entry-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .afastados-entry-title strong { color: var(--text); }
 .afastados-entry-dates { color: color-mix(in srgb, #49657d var(--ink-keep), #e5e7eb); font-size: 13px; font-weight: 600; }
-.afastados-entry-reason { color: var(--text-muted); font-size: 13px; }
+.afastados-entry-reason { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--text-muted); font-size: 13px; }
+.afastados-reason-link { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border: 0; border-radius: 6px; background: transparent; color: var(--primary, #0b9369); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.afastados-reason-link:hover { background: var(--surface); text-decoration: underline; }
+.afastados-reason-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
+.afastados-reason-edit input { flex: 1 1 280px; min-width: 0; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
+.afastados-reason-edit input.is-cid { flex: 0 1 110px; }
 .afastados-entry-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 6px; }
 .afastados-entry-actions input[type="date"] { padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
 .afastados-delete { color: color-mix(in srgb, #a2212a var(--ink-keep), #e5e7eb); }

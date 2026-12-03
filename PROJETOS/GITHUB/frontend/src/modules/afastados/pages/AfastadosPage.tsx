@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Check, MessageSquareText, Plus, Trash2, X } from "lucide-react";
+import { Check, MessageSquareText, Pencil, Plus, Trash2, X } from "lucide-react";
 import ConfirmModal from "@/common/components/ConfirmModal";
 import { useAuth } from "@/hooks/useAuth";
 import { useDomainData } from "@/hooks/useDomainData";
@@ -86,6 +86,9 @@ export default function AfastadosPage() {
   const [deleting, setDeleting] = useState<{ employee: Employee; entry: LeaveEntry } | null>(null);
   const [pageError, setPageError] = useState("");
   const [sendingId, setSendingId] = useState("");
+  // Editar motivo/CID de um período já salvo (03/12/2026). Só no DP: o Secullum não é alterado.
+  const [editingReason, setEditingReason] = useState<{ periodId: string; reason: string; cid: string } | null>(null);
+  const [savingReason, setSavingReason] = useState(false);
   // Acompanhamento (conversas, ligações e documentos do afastado) — 02/12/2026
   const followups = useFollowupSummaries();
   const [following, setFollowing] = useState<Employee | null>(null);
@@ -176,6 +179,30 @@ export default function AfastadosPage() {
       await saveEmployeePeriods(employee, readLeavePeriods(employee).filter((item) => item.id !== entry.periodId));
     } catch (error) {
       setPageError(`Não foi possível excluir: ${errorText(error)}`);
+    }
+  }
+
+  async function saveReason(employee: Employee) {
+    if (!editingReason || savingReason) return;
+    const { periodId, reason, cid } = editingReason;
+    setSavingReason(true);
+    setPageError("");
+    try {
+      const now = new Date().toISOString();
+      await saveEmployeePeriods(employee, readLeavePeriods(employee).map((item) => {
+        if (item.id !== periodId) return item;
+        const next: LeavePeriod = { ...item, reason: reason.trim(), updatedAt: now };
+        if (item.kind === "certificate") {
+          if (cid.trim()) next.cid = cid.trim().toUpperCase();
+          else delete next.cid;
+        }
+        return next;
+      }));
+      setEditingReason(null);
+    } catch (error) {
+      setPageError(`Não foi possível salvar o motivo: ${errorText(error)}`);
+    } finally {
+      setSavingReason(false);
     }
   }
 
@@ -345,7 +372,34 @@ export default function AfastadosPage() {
                       ) : null}
                     </div>
                     <div className="afastados-entry-dates">{formatDate(entry.start)} até {formatDate(entry.end)}</div>
-                    <div className="afastados-entry-reason">Motivo: {entry.reason || "—"}{cid ? ` · CID ${cid}` : ""}</div>
+                    {period && editingReason?.periodId === period.id ? (
+                      <div className="afastados-reason-edit">
+                        <input autoFocus value={editingReason.reason} placeholder="Motivo / observação"
+                          onChange={(event) => setEditingReason({ ...editingReason, reason: event.target.value })}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") void saveReason(employee);
+                            if (event.key === "Escape") setEditingReason(null);
+                          }} />
+                        {period.kind === "certificate" ? (
+                          <input className="is-cid" value={editingReason.cid} placeholder="CID"
+                            onChange={(event) => setEditingReason({ ...editingReason, cid: event.target.value })} />
+                        ) : null}
+                        <button className="btn btn-primary" type="button" disabled={savingReason} onClick={() => void saveReason(employee)}>
+                          {savingReason ? "Salvando..." : "Salvar"}
+                        </button>
+                        <button className="btn btn-secondary" type="button" disabled={savingReason} onClick={() => setEditingReason(null)}>Cancelar</button>
+                      </div>
+                    ) : (
+                      <div className="afastados-entry-reason">
+                        Motivo: {entry.reason || "—"}{cid ? ` · CID ${cid}` : ""}
+                        {canEdit && period ? (
+                          <button className="afastados-reason-link" type="button" title="Editar o motivo deste período"
+                            onClick={() => setEditingReason({ periodId: period.id, reason: period.reason || "", cid: period.cid || "" })}>
+                            <Pencil size={13} /> Editar
+                          </button>
+                        ) : null}
+                      </div>
+                    )}
                     {canEdit ? (
                       <div className="afastados-entry-actions">
                         {closingDate !== undefined ? (
