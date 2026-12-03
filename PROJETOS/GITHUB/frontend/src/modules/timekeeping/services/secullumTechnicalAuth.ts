@@ -113,3 +113,34 @@ export async function enviarJustificativasSecullum(
     const resultado = await callable(input);
     return resultado.data.resultados || [];
 }
+
+/**
+ * Coluna OBSERVAÇÃO do Ponto → coluna "Observações" do cartão ponto do
+ * Secullum (function "atualizarObservacaoSecullum", 03/12/2026). Texto vazio
+ * apaga a observação lá.
+ */
+type ObservacaoInput = { cpf: string; data: string; observacao: string };
+
+export async function gravarObservacaoSecullum(
+    userId: string | undefined,
+    input: ObservacaoInput
+): Promise<void> {
+    if (!firebaseApp) {
+        throw new Error("Firebase nao inicializado.");
+    }
+    await exigirSessaoServidor(userId);
+    const callable = httpsCallable<
+        ObservacaoInput,
+        { ok: boolean; observacaoPersistida: boolean; alteracoesColaterais?: string[] }
+    >(
+        getFunctions(firebaseApp, "southamerica-east1"),
+        "atualizarObservacaoSecullum"
+    );
+    const resultado = await callable(input);
+    if ((resultado.data.alteracoesColaterais?.length ?? 0) > 0) {
+        throw new Error("O Secullum mudou outros campos do dia junto com a observação. Confira o cartão ponto antes de repetir.");
+    }
+    if (!resultado.data.ok || !resultado.data.observacaoPersistida) {
+        throw new Error("O Secullum não confirmou a observação.");
+    }
+}

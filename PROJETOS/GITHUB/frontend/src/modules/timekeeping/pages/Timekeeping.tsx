@@ -70,6 +70,7 @@ import { useAuth } from "@/hooks/useAuth";
 import {
   enviarJustificativasSecullum,
   gravarFlagsSecullum,
+  gravarObservacaoSecullum,
   INICIO_JUSTIFICATIVAS_SECULLUM,
   JUSTIFICATIVA_SECULLUM_POR_STATUS,
   type ResultadoJustificativaSecullum,
@@ -2737,6 +2738,14 @@ export default function Timekeeping() {
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }, [data.timekeepingColumns, filters.companyIds]);
 
+  // Coluna de texto "OBSERVAÇÃO" (criada na configuração do ponto): vai ao Secullum ao salvar o dia.
+  const observacaoColumnKey = useMemo(
+    () => data.timekeepingColumns
+      .filter((column) => column.active !== false && column.type === "text" && normalizeSearch(column.label).startsWith("observa"))
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0]?.key || "",
+    [data.timekeepingColumns],
+  );
+
   const unorderedColumns = useMemo<ColumnDescriptor[]>(() => {
     const seenKeys = new Set<string>();
     return [...baseColumns, ...customColumns].filter((column) => {
@@ -4178,6 +4187,41 @@ export default function Timekeeping() {
         }
       }
 
+      // Coluna OBSERVAÇÃO → "Observações" do cartão ponto do Secullum (03/12/2026).
+      // Só quem teve a observação mudada neste salvamento; texto apagado apaga lá.
+      // Confirmada aqui, gravada depois das flags (antes do Firestore).
+      const observacaoKey = observacaoColumnKey;
+      const observacaoChanges = !observacaoKey || filters.date < INICIO_JUSTIFICATIVAS_SECULLUM ? [] : recordsToWrite.flatMap((record) => {
+        const saved = timeRecordByEmployeeDate.get(`${record.employeeId}:${record.date}`);
+        const nova = String(record.customFields?.[observacaoKey] ?? "").trim();
+        const anterior = String(saved?.customFields?.[observacaoKey] ?? "").trim();
+        if (nova === anterior) return [];
+        const employee = employeeById.get(record.employeeId);
+        const cpf = secullumOnlyDigits(employee?.cpf);
+        if (cpf.length !== 11) return []; // sem CPF não existe no Secullum (ex.: PJ)
+        return [{ employeeName: employee?.name || record.employeeName || cpf, cpf, observacao: nova }];
+      });
+      const longas = observacaoChanges.filter((c) => c.observacao.length > 255);
+      if (longas.length) {
+        window.alert(
+          "Observação maior que 255 caracteres (limite do Secullum):\n\n" +
+          longas.map((c) => `${c.employeeName}: ${c.observacao.length} caracteres`).join("\n") +
+          "\n\nEncurte e salve de novo. O dia não foi salvo."
+        );
+        return;
+      }
+      if (observacaoChanges.length) {
+        const confirmed = window.confirm(
+          `Atualizar ${observacaoChanges.length} observação(ões) no Secullum antes de salvar o dia?\n\n` +
+          observacaoChanges.slice(0, 10).map((c) =>
+            `${c.employeeName}: ${c.observacao ? `"${c.observacao.length > 60 ? `${c.observacao.slice(0, 60)}…` : c.observacao}"` : "apagar observação"}`
+          ).join("\n") +
+          (observacaoChanges.length > 10 ? `\n... e mais ${observacaoChanges.length - 10}` : "") +
+          "\n\nSe o Secullum recusar, o dia não será salvo."
+        );
+        if (!confirmed) return;
+      }
+
       // Folga / Falta / Atestado / Férias / Afastado → justificativa no cartão
       // ponto do Secullum, só nas metades do dia sem horário batido; se o DP
       // corrige a situação, a justificativa anterior sai do Secullum. Olha todo
@@ -4273,6 +4317,18 @@ export default function Timekeeping() {
           (result.data.alteracoesColaterais?.length ?? 0) > 0) {
           throw new Error(`Conferência pós-gravação falhou para ${change.employeeName}. ` +
             "Não tente repetir automaticamente e confira o Secullum.");
+        }
+      }
+      // Observações por último (ver observacaoChanges acima). Repetir é seguro:
+      // a function não grava se lá já estiver igual.
+      for (const change of observacaoChanges) {
+        try {
+          await gravarObservacaoSecullum(user?.id, { cpf: change.cpf, data: filters.date, observacao: change.observacao });
+        } catch (error) {
+          if (error instanceof Error && (error.message.includes("Sessão expirada") || error.message.includes("Sem permissão") || error.message.includes("Usuário inativo"))) throw error;
+          throw new Error(`Não foi possível gravar a observação de ${change.employeeName} no Secullum. ` +
+            "O dia não foi salvo no sistema; ao salvar de novo, o que já foi para o Secullum não é repetido." +
+            `\n\nMotivo: ${error instanceof Error ? error.message : String(error)}`);
         }
       }
       const obsoleteRecordIds = new Set(wholeDaySavePlan.obsoleteRecordIds);

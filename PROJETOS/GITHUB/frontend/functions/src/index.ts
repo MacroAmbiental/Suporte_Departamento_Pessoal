@@ -1062,6 +1062,145 @@ export const atualizarFlagsSecullum = onCall(
 );
 
 /**
+ * Observação do dia (coluna "Observações" do cartão ponto) — 03/12/2026.
+ * A API de Integração Externa não tem esse campo: usa o mesmo endpoint interno
+ * da tela do cartão ponto que já grava Neutro/Compensado (atualizarFlagsSecullum).
+ * Conferido no Secullum em 03/12 (funcionário 169, 01/10): o POST da própria tela
+ * manda o registro inteiro só com "Observacoes" trocado. Aqui: lê o dia, troca
+ * só esse campo, grava e confere que nada além dele mudou.
+ */
+export const atualizarObservacaoSecullum = onCall(
+  {
+    region: "southamerica-east1",
+    secrets: [SECULLUM_USERNAME, SECULLUM_PASSWORD, SECULLUM_BANK_ID],
+  },
+  async (request) => {
+    await exigirPermissaoDP(request, "timekeeping", "edit");
+    const entrada = (request.data ?? {}) as Record<string, unknown>;
+    const cpf = onlyDigits(entrada.cpf);
+    const data = entrada.data;
+    const observacao = typeof entrada.observacao === "string" ? entrada.observacao.trim() : null;
+    if (cpf.length !== 11 || typeof data !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(data) ||
+      !Number.isFinite(Date.parse(`${data}T12:00:00Z`)) ||
+      new Date(`${data}T12:00:00Z`).toISOString().slice(0, 10) !== data ||
+      observacao === null) {
+      throw new HttpsError("invalid-argument", "Informe CPF, data válida e a observação.");
+    }
+    if (data < INICIO_JUSTIFICATIVAS_SECULLUM) {
+      throw new HttpsError("failed-precondition", "Dias anteriores à integração não são lançados no Secullum.");
+    }
+    if (observacao.length > 255) {
+      throw new HttpsError("invalid-argument", "A observação passa de 255 caracteres (limite do Secullum).");
+    }
+    const token = await getToken();
+    const funcionarios = await apiGet<Array<Record<string, unknown>>>(
+      "/IntegracaoExterna/Funcionarios", token, {},
+    );
+    if (!Array.isArray(funcionarios)) {
+      throw new HttpsError("failed-precondition", "Lista de funcionários inválida.");
+    }
+    const cadastros = funcionarios.filter((f) => onlyDigits(f.Cpf) === cpf);
+    // Recontratado: mira só o cadastro ativo (gravação por Id, igual às flags).
+    const vinculados = cadastros.length > 1
+      ? cadastros.filter((f) => !pickField(f, ["Demissao", "DataDemissao"]))
+      : cadastros;
+    if (vinculados.length !== 1 || !Number.isSafeInteger(Number(vinculados[0].Id))) {
+      throw new HttpsError("failed-precondition",
+        cadastros.length === 0 ? "Funcionário não encontrado no Secullum pelo CPF." :
+          vinculados.length > 1 ? "Este CPF tem mais de um cadastro ativo no Secullum. Lance direto no Secullum, no cadastro certo." :
+            "CPF não corresponde a um único funcionário ativo no Secullum.");
+    }
+    const funcionarioId = Number(vinculados[0].Id);
+    const base = "https://pontoweb.secullum.com.br";
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      secullumidbancoselecionado: SECULLUM_BANK_ID.value(),
+      Accept: "application/json",
+    };
+    const url = `${base}/Batidas/${funcionarioId}/${data}/${data}`;
+    const lerRegistro = async (): Promise<Record<string, unknown>> => {
+      const resposta = await fetch(url, { method: "GET", headers });
+      if (!resposta.ok) {
+        throw new HttpsError("unavailable", `GET do Secullum retornou HTTP ${resposta.status}.`);
+      }
+      let dados: unknown;
+      try {
+        dados = await resposta.json();
+      } catch {
+        throw new HttpsError("failed-precondition", "GET do Secullum sem JSON válido.");
+      }
+      const raiz = dados && typeof dados === "object" && !Array.isArray(dados)
+        ? dados as Record<string, unknown> : null;
+      const lista: unknown = Array.isArray(dados) ? dados : raiz?.lista;
+      if (!Array.isArray(lista)) {
+        throw new HttpsError("failed-precondition", "Resposta do Secullum sem lista válida.");
+      }
+      const encontrados = lista.filter((item: unknown) => {
+        if (!item || typeof item !== "object" || Array.isArray(item)) return false;
+        const registro = item as Record<string, unknown>;
+        return Number(registro.FuncionarioId) === funcionarioId &&
+          String(registro.Data ?? "").startsWith(data);
+      }) as Record<string, unknown>[];
+      if (encontrados.length !== 1) {
+        throw new HttpsError("failed-precondition", "Dia não possui um registro único no Secullum.");
+      }
+      const registro = encontrados[0];
+      if ((registro.Id === null || registro.Id === undefined || !Number.isSafeInteger(Number(registro.Id)) || Number(registro.Id) < 0) ||
+        !(registro.Versao === null || (typeof registro.Versao === "string" && registro.Versao.length > 0)) ||
+        !("Observacoes" in registro) ||
+        !(registro.Observacoes === null || typeof registro.Observacoes === "string") ||
+        Object.keys(registro).length < 80) {
+        throw new HttpsError("failed-precondition", "Registro incompleto para atualização segura.");
+      }
+      return registro;
+    };
+    const texto = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+    const antes = await lerRegistro();
+    if (texto(antes.Observacoes) === observacao) {
+      return { ok: true, modo: "sem-alteracao", enviado: false, observacaoPersistida: true, alteracoesColaterais: [] };
+    }
+    const preparado: Record<string, unknown> = { ...antes, Observacoes: observacao };
+    // Endpoint interno, não documentado. Nunca realizar retry automático.
+    let post: Response;
+    try {
+      post = await fetch(`${base}/Batidas?origem=cartao+ponto`, {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify([preparado]),
+      });
+    } catch {
+      throw new HttpsError("unavailable", "POST sem resultado conclusivo. Conferir no Secullum antes de repetir.");
+    }
+    if (!post.ok) {
+      throw new HttpsError("failed-precondition", `POST retornou HTTP ${post.status}. Conferir antes de repetir.`);
+    }
+    let depois: Record<string, unknown>;
+    try {
+      depois = await lerRegistro();
+    } catch {
+      throw new HttpsError("unavailable", "POST enviado, mas GET posterior falhou. Conferir manualmente antes de repetir.");
+    }
+    if (Number(depois.FuncionarioId) !== funcionarioId || !String(depois.Data ?? "").startsWith(data)) {
+      throw new HttpsError("failed-precondition", "Identidade do registro mudou após POST. Verificação manual obrigatória.");
+    }
+    const alteracoesColaterais = Object.keys(antes).filter((campo) =>
+      campo !== "Observacoes" && campo !== "Versao" && campo !== "Id" &&
+      JSON.stringify(antes[campo]) !== JSON.stringify(depois[campo])
+    );
+    const observacaoPersistida = texto(depois.Observacoes) === observacao;
+    console.info("[SECULLUM_OBSERVACAO]", {
+      funcionarioId, data, observacaoPersistida, alteracoesColaterais,
+      httpStatus: post.status, uid: request.auth?.uid,
+    });
+    return {
+      ok: observacaoPersistida && alteracoesColaterais.length === 0,
+      modo: "post", enviado: true, observacaoPersistida, alteracoesColaterais,
+    };
+  }
+);
+
+/**
  * Diagnóstico somente leitura: Secullum funcionário 169, dia 30/10/2026.
  * Não grava flags, batidas ou Firestore. Exige a identidade técnica do piloto.
  * Endpoint interno não documentado, exclusivamente para este teste.
