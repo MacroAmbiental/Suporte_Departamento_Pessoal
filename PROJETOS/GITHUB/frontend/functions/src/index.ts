@@ -150,6 +150,14 @@ function pickField(row: Record<string, unknown>, keys: string[]): unknown {
 }
 type Func = Record<string, unknown>;
 type Batida = Record<string, unknown>;
+// "+01:33" / "00:45" do cartão ponto → "01:33" / "00:45"; vazio, zero ou
+// negativo → "" (o DP só usa ajuste/abono positivo). 03/12/2026.
+const horaPositivaSecullum = (valor: unknown): string => {
+  const m = String(valor ?? "").trim().match(/^\+?(\d{1,3}):([0-5]\d)/);
+  if (!m) return "";
+  const hora = `${m[1].padStart(2, "0")}:${m[2]}`;
+  return /^0+:00$/.test(hora) ? "" : hora;
+};
 type FonteRow = Record<string, unknown>;
 /**
  * Callable: recebe { data: "YYYY-MM-DD" } e devolve as batidas do dia
@@ -348,6 +356,9 @@ export const obterBatidasSecullum = onCall(
         data: b.Data ?? null,
         neutro: typeof b.Neutro === "boolean" ? b.Neutro : null,
         compensado: typeof b.Compensado === "boolean" ? b.Compensado : null,
+        // Colunas "Ajuste" e "Abono 2" do cartão ponto (AJUSTE/ABONO no DP).
+        ajuste: horaPositivaSecullum(b.Ajuste),
+        abono: horaPositivaSecullum(b.Abono2),
         entrada1: b.Entrada1 ?? "",
         saida1: b.Saida1 ?? "",
         entrada2: b.Entrada2 ?? "",

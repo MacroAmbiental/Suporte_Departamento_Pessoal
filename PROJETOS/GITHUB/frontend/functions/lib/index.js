@@ -153,6 +153,15 @@ function pickField(row, keys) {
     }
     return undefined;
 }
+// "+01:33" / "00:45" do cartão ponto → "01:33" / "00:45"; vazio, zero ou
+// negativo → "" (o DP só usa ajuste/abono positivo). 03/12/2026.
+const horaPositivaSecullum = (valor) => {
+    const m = String(valor ?? "").trim().match(/^\+?(\d{1,3}):([0-5]\d)/);
+    if (!m)
+        return "";
+    const hora = `${m[1].padStart(2, "0")}:${m[2]}`;
+    return /^0+:00$/.test(hora) ? "" : hora;
+};
 /**
  * Callable: recebe { data: "YYYY-MM-DD" } e devolve as batidas do dia
  * já relacionadas ao funcionário (com CPF) — os 4 horários por CPF.
@@ -310,6 +319,9 @@ exports.obterBatidasSecullum = (0, https_1.onCall)({
             data: b.Data ?? null,
             neutro: typeof b.Neutro === "boolean" ? b.Neutro : null,
             compensado: typeof b.Compensado === "boolean" ? b.Compensado : null,
+            // Colunas "Ajuste" e "Abono 2" do cartão ponto (AJUSTE/ABONO no DP).
+            ajuste: horaPositivaSecullum(b.Ajuste),
+            abono: horaPositivaSecullum(b.Abono2),
             entrada1: b.Entrada1 ?? "",
             saida1: b.Saida1 ?? "",
             entrada2: b.Entrada2 ?? "",

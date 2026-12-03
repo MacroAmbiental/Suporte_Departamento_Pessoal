@@ -1328,6 +1328,9 @@ type SecullumOriginCode =
 type SecullumDayRow = {
   neutro?: boolean | null;
   compensado?: boolean | null;
+  // Colunas "Ajuste" e "Abono 2" do cartão ponto ("HH:MM" ou "").
+  ajuste?: string;
+  abono?: string;
   entrada1: string;
   saida1: string;
   entrada2: string;
@@ -2154,7 +2157,7 @@ function createBaseDisplayRecord(
 }
 
 type SecullumBatchDiff = {
-  field: "entrada1" | "saida1" | "entrada2" | "saida2";
+  field: "entrada1" | "saida1" | "entrada2" | "saida2" | "ajuste" | "abono";
   label: string;
   from: string;
   to: string;
@@ -2863,6 +2866,13 @@ export default function Timekeeping() {
     ) {
       cf.sai2 = sec.saida2;
       changed = true;
+    }
+    // AJUSTE/ABONO lançados direto no Secullum: entram só se o DP não tem valor.
+    for (const key of ["ajuste", "abono"] as const) {
+      if (!hasFilledTimeValue(cf[key]) && hasFilledTimeValue(sec[key])) {
+        cf[key] = String(sec[key]);
+        changed = true;
+      }
     }
     if (!changed) return base;
     next.customFields = cf;
@@ -3921,6 +3931,8 @@ export default function Timekeeping() {
       saida1: "Saída 1",
       entrada2: "Entrada 2",
       saida2: "Saída 2",
+      ajuste: "Ajuste",
+      abono: "Abono",
     };
     const items: SecullumBatchItem[] = [];
     data.employees.forEach((employee) => {
@@ -3931,7 +3943,9 @@ export default function Timekeeping() {
         hasFilledTimeValue(row.entrada1) ||
         hasFilledTimeValue(row.saida1) ||
         hasFilledTimeValue(row.entrada2) ||
-        hasFilledTimeValue(row.saida2);
+        hasFilledTimeValue(row.saida2) ||
+        hasFilledTimeValue(row.ajuste) ||
+        hasFilledTimeValue(row.abono);
       if (!secFilled) return; // jornada zerada no Secullum → ignora
 
       const base = employeeRecord(employee.id);
@@ -3941,6 +3955,8 @@ export default function Timekeeping() {
         saida1: base?.checkOut,
         entrada2: cfBase.ent2,
         saida2: cfBase.sai2,
+        ajuste: cfBase.ajuste,
+        abono: cfBase.abono,
       };
 
       const diffs: SecullumBatchDiff[] = [];
@@ -3955,6 +3971,12 @@ export default function Timekeeping() {
           to: secVal,
         });
       });
+      // AJUSTE/ABONO: o valor digitado no DP prevalece; só entra se estiver vazio.
+      (["ajuste", "abono"] as const).forEach((field) => {
+        const secVal = String(row[field] ?? "").trim();
+        if (!hasFilledTimeValue(secVal) || hasFilledTimeValue(current[field])) return;
+        diffs.push({ field, label: labels[field], from: "--", to: secVal });
+      });
       if (!diffs.length) return; // dados iguais ao Firebase → ignora
 
       const patch: Partial<TimeRecord> = {};
@@ -3965,6 +3987,9 @@ export default function Timekeeping() {
       if (hasFilledTimeValue(row.saida2)) {
         cf.sai2 = row.saida2;
         cf[manualZeroSai2Field] = "false";
+      }
+      for (const key of ["ajuste", "abono"] as const) {
+        if (!hasFilledTimeValue(cf[key]) && hasFilledTimeValue(row[key])) cf[key] = String(row[key]);
       }
       patch.customFields = cf;
       items.push({ employee, patch, diffs, selected: true });
@@ -4230,8 +4255,13 @@ export default function Timekeeping() {
           const nova = String(record.customFields?.[observacaoKey] ?? "").trim();
           if (nova !== String(saved?.customFields?.[observacaoKey] ?? "").trim()) campos.observacao = nova;
         }
+        const remoto = secullumStatus === "ok"
+          ? secullumByCpf.get(secullumOnlyDigits(employeeById.get(record.employeeId)?.cpf))
+          : undefined;
         for (const key of ["ajuste", "abono"] as const) {
           const nova = horaDp(record.customFields?.[key]);
+          // Veio do Secullum (ou já está igual lá): não precisa mandar de volta.
+          if (remoto && nova === horaDp(remoto[key])) continue;
           if (nova !== horaDp(saved?.customFields?.[key])) campos[key] = nova;
         }
         if (!Object.keys(campos).length) return [];
@@ -6312,6 +6342,8 @@ export default function Timekeeping() {
         map.set(key, {
           neutro: typeof row.neutro === "boolean" ? row.neutro : null,
           compensado: typeof row.compensado === "boolean" ? row.compensado : null,
+          ajuste: String(row.ajuste ?? ""),
+          abono: String(row.abono ?? ""),
           entrada1: String(row.entrada1 ?? ""),
           saida1: String(row.saida1 ?? ""),
           entrada2: String(row.entrada2 ?? ""),
@@ -6621,6 +6653,9 @@ export default function Timekeeping() {
         cf[manualZeroSai2Field] = "false";
       }
       if (!values.some(isSecullumClockTime)) return;
+      for (const key of ["ajuste", "abono"] as const) {
+        if (!hasFilledTimeValue(cf[key]) && hasFilledTimeValue(sec[key])) cf[key] = String(sec[key]);
+      }
     }
     patch.customFields = cf;
     await saveRecord(employee, patch);
@@ -7004,6 +7039,10 @@ export default function Timekeeping() {
                   if (hasFilledTimeValue(row.saida2)) {
                     cf.sai2 = row.saida2;
                     cf[manualZeroSai2Field] = "false";
+                  }
+                  // AJUSTE/ABONO do Secullum só se o DP não tem valor.
+                  for (const key of ["ajuste", "abono"] as const) {
+                    if (!hasFilledTimeValue(cf[key]) && hasFilledTimeValue(row[key])) cf[key] = String(row[key]);
                   }
                   patch.customFields = cf;
                   void saveRecord(employee, patch);
