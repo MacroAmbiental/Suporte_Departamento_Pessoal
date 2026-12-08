@@ -92,6 +92,7 @@ import {
   tooltipText,
   cardRecordType,
   matchesCardRecord,
+  type CardWorkdayRule,
   matchesEmployeeKindSelection,
   countEmployeeRegistryMatches,
   microScreens,
@@ -1299,13 +1300,18 @@ export function useHrControl() {
     return totals;
   }, [monthAnchorDate, monthlyEmployees, monthlyFilteredRecords, monthlyStartDate, selectedTeamIds, timekeepingSettingsByCompanyId]);
 
+  // Gráficos mensais: falta/atestado só em dia útil (dias previstos do card "Dias previstos", sem feriado).
+  const monthlyWorkday = useMemo<CardWorkdayRule>(
+    () => ({ weekdays: cardSettings.planned.plannedWeekdays, holidays: annualHolidayDates }),
+    [annualHolidayDates, cardSettings.planned.plannedWeekdays],
+  );
   const buildMonthlyRows = (settings: MonthlyChartPreferences): MonthChartRow[] => {
     const months = new Map(monthlyKeys.map((key) => [key, {
       key, label: monthChartLabel(key), byType: {} as Record<string, number>,
       missedDays: 0, workedDays: monthlyExpectedDaysByMonth.get(key) || 0, percent: 0,
     }]));
     monthlyFilteredRecords.forEach((record) => {
-      if (!matchesCardRecord(record, settings)) return;
+      if (!matchesCardRecord(record, settings, monthlyWorkday)) return;
       const type = cardRecordType(record);
       const row = months.get(monthKey(record.date));
       if (row && type) row.byType[type] = (row.byType[type] || 0) + 1;
@@ -1316,9 +1322,9 @@ export function useHrControl() {
     });
   };
   const monthlyCountRows = useMemo(() => buildMonthlyRows(chartSettings.monthlyCount),
-    [chartSettings.monthlyCount, monthlyExpectedDaysByMonth, monthlyFilteredRecords, monthlyKeys]);
+    [chartSettings.monthlyCount, monthlyExpectedDaysByMonth, monthlyFilteredRecords, monthlyKeys, monthlyWorkday]);
   const monthlyPercentRows = useMemo(() => buildMonthlyRows(chartSettings.monthlyPercent),
-    [chartSettings.monthlyPercent, monthlyExpectedDaysByMonth, monthlyFilteredRecords, monthlyKeys]);
+    [chartSettings.monthlyPercent, monthlyExpectedDaysByMonth, monthlyFilteredRecords, monthlyKeys, monthlyWorkday]);
   const absencePieRows = useMemo<ChartRow[]>(
     () =>
       (Object.keys(absenceTypeLabels) as AbsenceType[]).map((type) => ({
@@ -1499,21 +1505,25 @@ export function useHrControl() {
     return sortOptions(Array.from(categories).map((category) => ({ value: category, label: category })));
   }, [baseFilteredRecords]);
 
-  const countCardRecords = (settings: CardPreferences) => cardFilteredRecords.filter((record) => matchesCardRecord(record, settings)).length;
+  // Cards: falta/atestado só contam nos dias previstos do próprio card, sem feriado (mesma regra da base do absenteísmo).
+  const cardWorkday = useCallback((settings: CardPreferences): CardWorkdayRule =>
+    ({ weekdays: settings.plannedWeekdays, holidays: annualHolidayDates }), [annualHolidayDates]);
+  const countCardRecords = (settings: CardPreferences) =>
+    cardFilteredRecords.filter((record) => matchesCardRecord(record, settings, cardWorkday(settings))).length;
   const sumCardLoss = (settings: CardPreferences) => cardFilteredRecords.reduce((sum, record) => {
     const employee = employeeById.get(record.employeeId);
-    return matchesCardRecord(record, settings) && matchesEmployeeKindSelection(settings.kinds, employee)
+    return matchesCardRecord(record, settings, cardWorkday(settings)) && matchesEmployeeKindSelection(settings.kinds, employee)
       ? sum + absenceLossValue(record, employee) : sum;
   }, 0);
   const shouldExcludeConsecutiveConfirmedAbsences = useCallback((settings: CardPreferences) =>
     settings.types.includes("confirmed") && !settings.types.includes("certificate") &&
     settings.considerConsecutiveAbsences, []);
   const matchesAbsenteeismRecord = useCallback((record: TimeRecord, settings: CardPreferences) => {
-    if (!matchesCardRecord(record, settings)) return false;
+    if (!matchesCardRecord(record, settings, cardWorkday(settings))) return false;
     const employee = employeeById.get(record.employeeId);
     if (!matchesEmployeeKindSelection(settings.kinds, employee)) return false;
     return !shouldExcludeConsecutiveConfirmedAbsences(settings) || !excludedFromAbsenteeism.has(record.employeeId);
-  }, [employeeById, excludedFromAbsenteeism, shouldExcludeConsecutiveConfirmedAbsences]);
+  }, [cardWorkday, employeeById, excludedFromAbsenteeism, shouldExcludeConsecutiveConfirmedAbsences]);
   const absenteeismEmployees = (settings: CardPreferences) => {
     const excludeStreakedEmployees = shouldExcludeConsecutiveConfirmedAbsences(settings);
     return baseEmployees.filter((employee) =>
@@ -1587,6 +1597,8 @@ export function useHrControl() {
       dayOffs: countCardRecords(cardSettings.dayOffs),
       planned: plannedPeriodDays, absenteeism: absenteeismStreakReady && denominator ? selectedAbsences / denominator * 100 : null,
       loss: sumCardLoss(cardSettings.loss),
+      // Conta aberta do absenteísmo, para conferir na tela (faltas/atestados ÷ funcionário-dia).
+      absenteeismMissed: selectedAbsences, absenteeismBaseDays: denominator,
     };
   })();
   const monthComparisonValues = useMemo(() => {
@@ -1643,17 +1655,17 @@ export function useHrControl() {
           return matchesEmployeeKindSelection(cardSettings.employees.kinds, employee) &&
             cardSettings.employees.statuses.includes(employeeStatusOn(employee, end));
         }).length,
-        absences: monthCardRecords.filter((record) => matchesCardRecord(record, cardSettings.absences)).length,
-        certificates: monthCardRecords.filter((record) => matchesCardRecord(record, cardSettings.certificates)).length,
-        combined: monthCardRecords.filter((record) => matchesCardRecord(record, cardSettings.combined)).length,
-        dayOffs: monthCardRecords.filter((record) => matchesCardRecord(record, cardSettings.dayOffs)).length,
+        absences: monthCardRecords.filter((record) => matchesCardRecord(record, cardSettings.absences, cardWorkday(cardSettings.absences))).length,
+        certificates: monthCardRecords.filter((record) => matchesCardRecord(record, cardSettings.certificates, cardWorkday(cardSettings.certificates))).length,
+        combined: monthCardRecords.filter((record) => matchesCardRecord(record, cardSettings.combined, cardWorkday(cardSettings.combined))).length,
+        dayOffs: monthCardRecords.filter((record) => matchesCardRecord(record, cardSettings.dayOffs, cardWorkday(cardSettings.dayOffs))).length,
         planned: countCalendarDaysBetween(start, end, cardSettings.planned.plannedWeekdays, annualHolidayDates),
         workedPeriod: savedDates.filter((date) => cardSettings.planned.plannedWeekdays.includes(String(parseLocalDate(date).getDay())) &&
           !annualHolidayDates.has(date)).length,
         absenteeism: absenteeismStreakReady && denominator ? missed / denominator * 100 : null,
         loss: monthCardRecords.reduce((total, record) => {
           const employee = employeeById.get(record.employeeId);
-          return total + (matchesCardRecord(record, cardSettings.loss) &&
+          return total + (matchesCardRecord(record, cardSettings.loss, cardWorkday(cardSettings.loss)) &&
             matchesEmployeeKindSelection(cardSettings.loss.kinds, employee)
             ? absenceLossValue(record, employee) : 0);
         }, 0),
@@ -1676,7 +1688,7 @@ export function useHrControl() {
       current: { ...monthValues[0], ...annualValues[0] },
       previous: { ...monthValues[1], ...annualValues[1] },
     };
-  }, [absenteeismStreakReady, annualDaysReady, annualHolidayDates, annualSavedDayTables, cardSettings,
+  }, [absenteeismStreakReady, annualDaysReady, annualHolidayDates, annualSavedDayTables, cardSettings, cardWorkday,
     comparisonDayTablesScoped, comparisonFilteredRecords, comparisonReady, comparisonWindow,
     data.employees, detailFilterSets, employeeById, endDate,
     employeeStatusOn, excludedFromAbsenteeism, isEmployedOn, matchesAbsenteeismRecord, matchesTypeAndCidFilters, plannedYear, restrictCompanyScope,

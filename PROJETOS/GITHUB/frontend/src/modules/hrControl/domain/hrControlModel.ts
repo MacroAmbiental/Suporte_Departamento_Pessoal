@@ -141,9 +141,17 @@ export function cardRecordType(record: TimeRecord): string | null {
   }
   return null;
 }
-export function matchesCardRecord(record: TimeRecord, settings: MonthlyChartPreferences) {
+// Dias úteis do cálculo: falta e atestado só contam em dia previsto (sem fim de semana nem feriado),
+// os mesmos dias da base do absenteísmo. Atestado que cobre sábado/domingo não vira dia perdido.
+export type CardWorkdayRule = { weekdays: string[]; holidays: Set<string> };
+const workdayOnlyTypes = new Set(["confirmed", "certificate"]);
+export function isCardWorkday(date: string, rule: CardWorkdayRule) {
+  return rule.weekdays.includes(String(parseLocalDate(date).getDay())) && !rule.holidays.has(date);
+}
+export function matchesCardRecord(record: TimeRecord, settings: MonthlyChartPreferences, workday?: CardWorkdayRule) {
   const type = cardRecordType(record);
   if (!type || !settings.types.includes(type)) return false;
+  if (workday && workdayOnlyTypes.has(type) && !isCardWorkday(record.date, workday)) return false;
   if (type === "dayOff" && !settings.dayOffDays.includes(String(parseLocalDate(record.date).getDay()))) return false;
   if (type === "leave" || type === "license") {
     const subtype = recordSubtype(record);

@@ -744,7 +744,10 @@ export function HrControlView(props: HrControlController) {
                     {metric.id === "planned" ? <small className="hr-card-year">Dias úteis do período · feriados excluídos</small> : null}
                     {metric.id === "worked" ? <small className="hr-card-year">{annualDaysReady ? annualWorkedPeriod.first ? `${formatDate(annualWorkedPeriod.first)} a ${formatDate(annualWorkedPeriod.last)}` : `Sem ponto salvo em ${plannedYear}` : annualDaysStatus === "error" ? "Não foi possível consultar os pontos" : "Consultando pontos salvos…"}</small> : null}
                     {metric.id === "workedPeriod" ? <small className="hr-card-year">{workedPeriod.first ? `Dias úteis com ponto salvo · ${formatDate(workedPeriod.first)} a ${formatDate(workedPeriod.last)}` : "Sem ponto salvo no período"}</small> : null}
-                    {metric.id === "absenteeism" ? <small className="hr-card-year">{streakPointData.status === "error" ? "Não foi possível consultar os pontos" : !absenteeismStreakReady ? "Consultando faltas consecutivas…" : `Base: ${absenteeismBaseLabels[cardSettings.absenteeism.absenteeismBase]}`}</small> : null}
+                    {metric.id === "absenteeism" ? <small className="hr-card-year"
+                      title={absenteeismStreakReady && cardMetrics.absenteeismBaseDays ? `${formatInteger(cardMetrics.absenteeismMissed)} falta(s)/atestado(s) em dias úteis ÷ ${formatInteger(cardMetrics.absenteeismBaseDays)} ${absenteeismBaseLabels[cardSettings.absenteeism.absenteeismBase]}` : undefined}>
+                      {streakPointData.status === "error" ? "Não foi possível consultar os pontos" : !absenteeismStreakReady ? "Consultando faltas consecutivas…"
+                        : cardMetrics.absenteeismBaseDays ? `${formatInteger(cardMetrics.absenteeismMissed)} ÷ ${formatInteger(cardMetrics.absenteeismBaseDays)} funcionário-dia` : `Base: ${absenteeismBaseLabels[cardSettings.absenteeism.absenteeismBase]}`}</small> : null}
                   </div>
                   <Settings2 className="hr-card-settings-icon" size={16} aria-label="Personalizar" />
                 </article>
