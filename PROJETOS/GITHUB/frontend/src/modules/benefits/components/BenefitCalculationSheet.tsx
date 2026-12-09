@@ -71,7 +71,7 @@ export default function BenefitCalculationSheet({
   const [businessDaysDraft, setBusinessDaysDraft] = useState("");
   const [savingDays, setSavingDays] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
-  const [exportForm, setExportForm] = useState({ creditDate: todayISO(), departmentLabel: "", skipZero: true });
+  const [exportForm, setExportForm] = useState({ creditDate: todayISO(), departmentLabel: "", skipZero: true, splitOpAdm: true });
   const [exporting, setExporting] = useState(false);
 
   const settings = useMemo(
@@ -218,13 +218,28 @@ export default function BenefitCalculationSheet({
     setExportOpen(true);
   }
 
+  // OP x ADM no pedido (03/12/2026): Administrativo = ADM; Produção, Suporte
+  // Operacional e sem departamento = OP. Vai na coluna "Departamento" do fornecedor.
+  const opAdmLabel = (employee: Employee) =>
+    departmentOf(employee).normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase() === "administrativo"
+      ? "ADMINISTRATIVO"
+      : "OPERACIONAL";
+  const exportCandidates = visibleRows.filter((row) => !exportForm.skipZero || row.value > 0);
+  const admCount = exportCandidates.filter((row) => opAdmLabel(row.employee) === "ADMINISTRATIVO").length;
+
   async function confirmExport() {
-    const exportRows = visibleRows
-      .filter((row) => !exportForm.skipZero || row.value > 0)
-      .map((row) => ({ employee: row.employee, value: row.value }));
+    const exportRows = exportCandidates.map((row) => ({
+      employee: row.employee,
+      value: row.value,
+      departmentLabel: exportForm.splitOpAdm ? opAdmLabel(row.employee) : undefined,
+    }));
+    // Separado: OP primeiro, depois ADM (ordem da tela mantida dentro de cada grupo).
+    if (exportForm.splitOpAdm) {
+      exportRows.sort((a, b) => Number(a.departmentLabel === "ADMINISTRATIVO") - Number(b.departmentLabel === "ADMINISTRATIVO"));
+    }
     setExporting(true);
     try {
-      const suffix = exportForm.departmentLabel ? ` ${exportForm.departmentLabel}` : "";
+      const suffix = !exportForm.splitOpAdm && exportForm.departmentLabel ? ` ${exportForm.departmentLabel}` : "";
       await exportBenefitOrder({
         fileName: `${benefit.name} ${month}${periodPart === "first_half" ? " 1a quinzena" : periodPart === "second_half" ? " 2a quinzena" : ""}${suffix}.xlsx`,
         company: data.companies.find((company) => company.id === benefit.companyId),
@@ -431,7 +446,8 @@ export default function BenefitCalculationSheet({
             {!rule.order.contractNumber ? <p className="benefit-sheet-error">Número do contrato não configurado na aba “Regra de cálculo”.</p> : null}
             <div className="form-grid">
               <label className="field">Data de crédito<input required type="date" disabled={exporting} value={exportForm.creditDate} onChange={(event) => setExportForm((current) => ({ ...current, creditDate: event.target.value }))} /></label>
-              <label className="field">Departamento no pedido<input disabled={exporting} value={exportForm.departmentLabel} placeholder="Ex.: OPERACIONAL" onChange={(event) => setExportForm((current) => ({ ...current, departmentLabel: event.target.value }))} /></label>
+              <label className="check-field is-wide-field"><input type="checkbox" disabled={exporting} checked={exportForm.splitOpAdm} onChange={(event) => setExportForm((current) => ({ ...current, splitOpAdm: event.target.checked }))} />Separar OP e ADM na coluna Departamento ({exportCandidates.length - admCount} OPERACIONAL · {admCount} ADMINISTRATIVO)</label>
+              {exportForm.splitOpAdm ? null : <label className="field">Departamento no pedido<input disabled={exporting} value={exportForm.departmentLabel} placeholder="Ex.: OPERACIONAL" onChange={(event) => setExportForm((current) => ({ ...current, departmentLabel: event.target.value }))} /></label>}
               <label className="check-field is-wide-field"><input type="checkbox" disabled={exporting} checked={exportForm.skipZero} onChange={(event) => setExportForm((current) => ({ ...current, skipZero: event.target.checked }))} />Não incluir quem ficou com valor R$ 0,00</label>
             </div>
             <div className="form-actions"><button className="btn btn-ghost" type="button" disabled={exporting} onClick={() => setExportOpen(false)}>Cancelar</button><button className="btn btn-primary" type="submit" disabled={exporting}><Download size={15} /> {exporting ? "Gerando..." : "Baixar Excel"}</button></div>

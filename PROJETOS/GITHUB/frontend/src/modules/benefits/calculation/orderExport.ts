@@ -29,7 +29,8 @@ const orderHeaders = [
   "Empresa",
 ];
 
-export type OrderExportRow = { employee: Employee; value: number };
+// departmentLabel: quando vem por linha (OPERACIONAL/ADMINISTRATIVO), vence o do layout.
+export type OrderExportRow = { employee: Employee; value: number; departmentLabel?: string };
 
 const digits = (value?: string) => String(value || "").replace(/\D/g, "");
 
@@ -64,7 +65,7 @@ export async function exportBenefitOrder(params: {
   const sheetRows: unknown[][] = [
     ["", "", { v: "PLANILHA DE PEDIDOS", t: "s", s: titleStyle }],
     orderHeaders.map((header) => ({ v: header, t: "s", s: headerStyle })),
-    ...rows.map(({ employee, value }) => {
+    ...rows.map(({ employee, value, departmentLabel }) => {
       const cpf = digits(employee.cpf).padStart(11, "0");
       const line: unknown[] = [
         text(digits(company?.document)),
@@ -76,7 +77,7 @@ export async function exportBenefitOrder(params: {
         excelDate(employee.registrationData?.birthDate),
         text(employee.registrationData?.email || ""),
         text(digits(employee.phone || employee.registrationData?.mobilePhone)),
-        text(layout.departmentLabel),
+        text(departmentLabel ?? layout.departmentLabel),
         text(digits(layout.deliveryZipCode)),
         text(layout.deliveryCity),
         text(layout.deliveryState),
