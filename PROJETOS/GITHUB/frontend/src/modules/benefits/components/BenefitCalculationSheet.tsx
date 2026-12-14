@@ -19,6 +19,8 @@ import {
   type BenefitCalcRule,
 } from "../calculation/benefitCalculation";
 import { exportBenefitOrder } from "../calculation/orderExport";
+import { loadActivePeriodCredits, saveBenefitOrder, type BenefitCredit } from "../data/benefitCreditsRepository";
+import { useAuth } from "@/hooks/useAuth";
 
 type SortKey = "name" | "cpf" | "department" | "kind" | "businessDays" | "payableDays" | "value" | `c:${string}`;
 type SortState = { key: SortKey; direction: 1 | -1 };
@@ -71,8 +73,13 @@ export default function BenefitCalculationSheet({
   const [businessDaysDraft, setBusinessDaysDraft] = useState("");
   const [savingDays, setSavingDays] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
-  const [exportForm, setExportForm] = useState({ creditDate: todayISO(), departmentLabel: "", skipZero: true, splitOpAdm: true });
+  const [exportForm, setExportForm] = useState({ creditDate: todayISO(), departmentLabel: "", skipZero: true, splitOpAdm: true, register: true });
   const [exporting, setExporting] = useState(false);
+  const { user } = useAuth();
+  // Créditos já registrados deste benefício + período (aviso de substituição no modal).
+  const [periodCredits, setPeriodCredits] = useState<BenefitCredit[] | null>(null);
+  const [periodCreditsError, setPeriodCreditsError] = useState("");
+  const [exportError, setExportError] = useState("");
 
   const settings = useMemo(
     () => pointSettingsForCompany(data.timekeepingColumns, benefit.companyId),
@@ -215,7 +222,13 @@ export default function BenefitCalculationSheet({
       ...current,
       departmentLabel: rule.order.departmentLabel || (departmentFilter.length === 1 ? departmentFilter[0].toUpperCase() : ""),
     }));
+    setExportError("");
+    setPeriodCredits(null);
+    setPeriodCreditsError("");
     setExportOpen(true);
+    loadActivePeriodCredits(benefit.id, month, periodPart)
+      .then(setPeriodCredits)
+      .catch((error) => setPeriodCreditsError(error instanceof Error ? error.message : "Não foi possível conferir os pedidos já registrados."));
   }
 
   // OP x ADM no pedido (03/12/2026): Administrativo = ADM; Produção, Suporte
@@ -238,7 +251,26 @@ export default function BenefitCalculationSheet({
       exportRows.sort((a, b) => Number(a.departmentLabel === "ADMINISTRATIVO") - Number(b.departmentLabel === "ADMINISTRATIVO"));
     }
     setExporting(true);
+    setExportError("");
     try {
+      // Registra antes de baixar: se a gravação falhar, o DP vê o erro e decide
+      // (tentar de novo ou desmarcar "Registrar" e só baixar).
+      if (exportForm.register) {
+        try {
+          await saveBenefitOrder({
+            benefit,
+            month,
+            part: periodPart,
+            businessDays,
+            creditDate: exportForm.creditDate,
+            rows: exportCandidates.map((row) => ({ employee: row.employee, value: row.value, payableDays: row.payableDays })),
+            person: { id: user?.id || "", name: user?.name || user?.username || "" },
+          });
+        } catch (error) {
+          setExportError(`Não foi possível registrar o pedido (${error instanceof Error ? error.message : "erro desconhecido"}). O Excel não foi baixado.`);
+          return;
+        }
+      }
       const suffix = !exportForm.splitOpAdm && exportForm.departmentLabel ? ` ${exportForm.departmentLabel}` : "";
       await exportBenefitOrder({
         fileName: `${benefit.name} ${month}${periodPart === "first_half" ? " 1a quinzena" : periodPart === "second_half" ? " 2a quinzena" : ""}${suffix}.xlsx`,
@@ -449,8 +481,24 @@ export default function BenefitCalculationSheet({
               <label className="check-field is-wide-field"><input type="checkbox" disabled={exporting} checked={exportForm.splitOpAdm} onChange={(event) => setExportForm((current) => ({ ...current, splitOpAdm: event.target.checked }))} />Separar OP e ADM na coluna Departamento ({exportCandidates.length - admCount} OPERACIONAL · {admCount} ADMINISTRATIVO)</label>
               {exportForm.splitOpAdm ? null : <label className="field">Departamento no pedido<input disabled={exporting} value={exportForm.departmentLabel} placeholder="Ex.: OPERACIONAL" onChange={(event) => setExportForm((current) => ({ ...current, departmentLabel: event.target.value }))} /></label>}
               <label className="check-field is-wide-field"><input type="checkbox" disabled={exporting} checked={exportForm.skipZero} onChange={(event) => setExportForm((current) => ({ ...current, skipZero: event.target.checked }))} />Não incluir quem ficou com valor R$ 0,00</label>
+              <label className="check-field is-wide-field"><input type="checkbox" disabled={exporting} checked={exportForm.register} onChange={(event) => setExportForm((current) => ({ ...current, register: event.target.checked }))} />Registrar como crédito enviado ({exportCandidates.length} funcionário(s), {formatCurrency(exportCandidates.reduce((sum, row) => sum + row.value, 0))}) — fica no histórico e vai para a Performance</label>
             </div>
-            <div className="form-actions"><button className="btn btn-ghost" type="button" disabled={exporting} onClick={() => setExportOpen(false)}>Cancelar</button><button className="btn btn-primary" type="submit" disabled={exporting}><Download size={15} /> {exporting ? "Gerando..." : "Baixar Excel"}</button></div>
+            {exportForm.register ? (() => {
+              if (periodCreditsError) return <p className="benefit-sheet-error">Não deu para conferir os pedidos já registrados deste período: {periodCreditsError}</p>;
+              if (!periodCredits) return <p className="benefit-sheet-export-text">Conferindo pedidos já registrados deste período…</p>;
+              if (!periodCredits.length) return null;
+              const candidateIds = new Set(exportCandidates.map((row) => row.employee.id));
+              const replacing = periodCredits.filter((credit) => candidateIds.has(credit.employeeId)).length;
+              const last = periodCredits.reduce((latest, credit) => (credit.createdAt > latest.createdAt ? credit : latest));
+              return (
+                <p className="benefit-sheet-export-text">
+                  <strong>Já existe pedido registrado deste período</strong> ({periodCredits.length} funcionário(s), último em {new Date(last.createdAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })} por {last.createdBy?.name || "—"}).
+                  {replacing ? ` ${replacing} funcionário(s) deste pedido vão substituir o registro anterior (o antigo fica cancelado).` : " Nenhum funcionário deste pedido está no anterior: os dois ficam valendo."}
+                </p>
+              );
+            })() : null}
+            {exportError ? <p className="benefit-sheet-error">{exportError}</p> : null}
+            <div className="form-actions"><button className="btn btn-ghost" type="button" disabled={exporting} onClick={() => setExportOpen(false)}>Cancelar</button><button className="btn btn-primary" type="submit" disabled={exporting}><Download size={15} /> {exporting ? (exportForm.register ? "Registrando..." : "Gerando...") : exportForm.register ? "Registrar e baixar Excel" : "Baixar Excel"}</button></div>
           </form>
         </ModalPortal>
       ) : null}
