@@ -15,6 +15,8 @@ export type AttendanceStatus =
   | "absence_confirmed"
   | "vacation"
   | "day_off"
+  // Abonado: não trabalhou, mas o dia não é falta nem folga (sem desconto).
+  | "excused"
   // Descanso semanal remunerado: dia sem jornada na escala (fim de semana).
   | "dsr"
   | "holiday";

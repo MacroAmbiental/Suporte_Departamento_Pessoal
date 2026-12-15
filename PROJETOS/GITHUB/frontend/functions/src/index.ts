@@ -1558,6 +1558,8 @@ export const levantarJustificativasSecullum = onCall(
 // calcula sozinho ou a situação ainda não é definitiva.
 const JUSTIFICATIVA_POR_STATUS: Record<string, string> = {
   day_off: "FOLGA",
+  // 15/12: Abonado → ABONO (justificativa criada pelo DP no Secullum).
+  excused: "ABONO",
   absence_confirmed: "FALTA",
   medical_certificate: "AT.MED",
   vacation: "FÉRIAS",

@@ -58,13 +58,14 @@ export async function gravarFlagsSecullum(
 }
 
 /**
- * Folga / Falta / Atestado / Férias / Afastado do Ponto viram justificativa no cartão ponto do
+ * Folga / Abonado / Falta / Atestado / Férias / Afastado do Ponto viram justificativa no cartão ponto do
  * Secullum (function "enviarJustificativasSecullum", de-para de 28/10/2026).
  * A function repete estas regras no servidor; aqui servem para montar a lista
  * que o usuário confirma antes de salvar o dia.
  */
 export const JUSTIFICATIVA_SECULLUM_POR_STATUS: Partial<Record<AttendanceStatus, string>> = {
     day_off: "FOLGA",
+    excused: "ABONO",
     absence_confirmed: "FALTA",
     medical_certificate: "AT.MED",
     vacation: "FÉRIAS",

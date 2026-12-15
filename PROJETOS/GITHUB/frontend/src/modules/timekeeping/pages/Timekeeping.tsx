@@ -112,6 +112,7 @@ const fallbackStatuses: AttendanceStatus[] = [
   "medical_certificate",
   "vacation",
   "day_off",
+  "excused",
   "dsr",
   "holiday",
   "leave",
@@ -564,6 +565,14 @@ const defaultStatusConditions: StatusCondition[] = [
     active: true,
   },
   {
+    id: "excused",
+    value: "excused",
+    label: "Abonado",
+    rowColor: "#e6f4f8",
+    textColor: "#1f6377",
+    active: true,
+  },
+  {
     id: "leave",
     value: "leave",
     label: "Afastado",
@@ -589,8 +598,9 @@ const defaultStatusConditions: StatusCondition[] = [
   },
 ];
 
-// Status que o próprio ponto atribui; precisam existir mesmo em configurações salvas antes deles.
-const systemStatusValues = ["dsr", "holiday"];
+// Status que precisam existir mesmo em configurações salvas antes deles: os que o
+// próprio ponto atribui (DSR, feriado) e o Abonado (15/12/2026).
+const systemStatusValues = ["dsr", "holiday", "excused"];
 
 const defaultCalculationSettings: CalculationSettings = {
   usefulMinutesByWeekday: {
@@ -1348,7 +1358,7 @@ type SecullumDayRow = {
 // "Folga" para valores desconhecidos: eles devem ser conferidos pelo DP.
 // Regras aprovadas pelo DP para as duas opções de cálculo.
 const secullumFlagsOffStatuses = new Set<string>([
-  "vacation", "day_off", "holiday", "absence_confirmed", "medical_certificate",
+  "vacation", "day_off", "excused", "holiday", "absence_confirmed", "medical_certificate",
 ]);
 
 function secullumExpectedFlagForStatus(status: string): boolean | null {
@@ -1362,7 +1372,7 @@ function secullumOccurrenceStatus(value: unknown): AttendanceStatus | null {
   const key = String(value ?? "").trim().normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, "");
   const statuses: Record<string, AttendanceStatus> = {
-    FERIAS: "vacation", FOLGA: "day_off", FERIADO: "holiday",
+    FERIAS: "vacation", FOLGA: "day_off", FERIADO: "holiday", ABONO: "excused", ABONADO: "excused",
     // "AT.MED" é o que o próprio DP lança no Secullum (sem o ponto: ATMED).
     ATESTADO: "medical_certificate", ATEST: "medical_certificate", ATMED: "medical_certificate",
     AFASTOU: "leave", AFASTADO: "leave", DSR: "dsr",
@@ -1378,7 +1388,7 @@ function isSecullumClockTime(value: string): boolean {
 }
 
 function requiresSecullumFlagsOff(status?: string): boolean {
-  return ["holiday", "vacation", "day_off", "absence_confirmed", "medical_certificate"].includes(status || "");
+  return ["holiday", "vacation", "day_off", "excused", "absence_confirmed", "medical_certificate"].includes(status || "");
 }
 
 const SECULLUM_ORIGIN_COLORS: Record<SecullumOriginCode, string> = {
@@ -1629,7 +1639,9 @@ function isFinancialNeutralStatus(status?: string) {
   return (
     status === "medical_certificate" ||
     status === "vacation" ||
-    status === "leave"
+    status === "leave" ||
+    // Abonado: não trabalhou e não leva falta.
+    status === "excused"
   );
 }
 
@@ -1771,6 +1783,7 @@ function statusValueFromLabel(label: string) {
   if (key === "atestado") return "medical_certificate";
   if (key === "ferias") return "vacation";
   if (key === "folga") return "day_off";
+  if (key === "abonado" || key === "abono") return "excused";
   if (key === "dsr" || key.includes("descanso")) return "dsr";
   if (key === "feriado") return "holiday";
   if (key === "afastado") return "leave";
@@ -3376,7 +3389,7 @@ export default function Timekeeping() {
 
   // Status que o DP decidiu (atestado, férias, afastamento, folga, falta confirmada):
   // marcar/desmarcar feriado não pode apagar.
-  const holidayKeepsStatus = new Set(["medical_certificate", "vacation", "leave", "day_off", "absence_confirmed"]);
+  const holidayKeepsStatus = new Set(["medical_certificate", "vacation", "leave", "day_off", "excused", "absence_confirmed"]);
 
   // Status do dia quando ele deixa de ser feriado: o mesmo que o ponto daria sem feriado.
   function statusWithoutHoliday(employee: Employee | undefined, record: TimeRecord, date: string, settings: CalculationSettings): AttendanceStatus {
@@ -4808,6 +4821,7 @@ export default function Timekeeping() {
       "medical_certificate",
       "vacation",
       "day_off",
+      "excused",
       "leave",
     ].includes(String(record.status || ""));
 
