@@ -4,6 +4,7 @@ import { getFirestore } from "firebase-admin/firestore";
 import { onRequest } from "firebase-functions/v2/https";
 import { defineSecret } from "firebase-functions/params";
 import { equipesAtuais } from "./equipesAtuais";
+import { creditosBeneficio, validarIntervalo } from "./creditosBeneficio";
 import { documentosDoDia, paginaDaCopia, pedidoCacheavel, type DocumentoRest } from "./pontoPerformanceCache";
 
 // Link só de leitura do ponto para a planilha Custo x Faturamento da
@@ -20,6 +21,9 @@ import { documentosDoDia, paginaDaCopia, pedidoCacheavel, type DocumentoRest } f
 // 11/11: /equipesAtuais devolve [{id, matricula, nome, status, equipeId, equipe,
 // equipeCadastroAntigo}] com a equipe ATUAL (estrutura do grupo, igual ao ponto).
 // O teamId de employees é o campo antigo e não acompanha troca/renomeação.
+//
+// 15/12: /creditosBeneficio?de=&ate= devolve os créditos de benefício
+// (ver creditosBeneficio.ts).
 //
 // Só GET; timeRecords, lotação (departments/sectors/subsectors/teams) e, de
 // employees, só os campos da lista abaixo.
@@ -154,8 +158,20 @@ export const pontoPerformance = onRequest(
       res.status(200).json(lista);
       return;
     }
+    // 15/12: créditos de benefício (Benefícios › Exportar pedido), filtro de/ate pelo período
+    if (caminho === "creditosBeneficio") {
+      const intervalo = validarIntervalo(req.query.de, req.query.ate);
+      if (typeof intervalo === "string") {
+        res.status(400).json({ erro: intervalo });
+        return;
+      }
+      const lista = await creditosBeneficio(getFirestore(), intervalo.de, intervalo.ate);
+      console.log("[PONTO_PERFORMANCE]", { caminho, status: 200, quantidade: lista.length, de: intervalo.de, ate: intervalo.ate });
+      res.status(200).json(lista);
+      return;
+    }
     if (!caminhoPermitido(caminho)) {
-      res.status(403).json({ erro: "Este link só libera o ponto (timeRecords), a lotação (departments, sectors, subsectors, teams, companies) e campos liberados dos funcionários (employees) e a equipe atual (equipesAtuais)." });
+      res.status(403).json({ erro: "Este link só libera o ponto (timeRecords), a lotação (departments, sectors, subsectors, teams, companies) e campos liberados dos funcionários (employees) a equipe atual (equipesAtuais) e os créditos de benefício (creditosBeneficio)." });
       return;
     }
 
