@@ -1,0 +1,39 @@
+/* Controle de ponto: abas Dia | Por período (15/12/2026) */
+.tk-view-tabs { display: flex; gap: 4px; margin: 0 0 12px; border-bottom: 1px solid var(--border); }
+.tk-view-tabs button { display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--text-muted); font: inherit; font-weight: 600; cursor: pointer; }
+.tk-view-tabs button:hover { color: var(--text); }
+.tk-view-tabs button.is-active { color: color-mix(in srgb, #155a8d var(--ink-keep), #93c5fd); border-bottom-color: currentColor; }
+
+.tk-period { display: grid; gap: 12px; padding: 16px; }
+.tk-period-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.tk-period-field { display: grid; gap: 4px; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.tk-period-field input { padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 14px; }
+.tk-period-search { display: flex; align-items: center; gap: 6px; flex: 1 1 220px; max-width: 320px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-muted); }
+.tk-period-search input { flex: 1; min-width: 0; padding: 8px 0; border: 0; background: none; color: var(--text); font: inherit; outline: none; }
+.tk-period-actions { display: flex; gap: 8px; margin-left: auto; }
+.tk-period-columns { position: relative; }
+.tk-period-columns-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; display: grid; gap: 4px; width: 260px; max-height: 380px; overflow: auto; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: 0 10px 30px #0f172a2e; }
+.tk-period-columns-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.tk-period-columns-menu label { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 14px; cursor: pointer; }
+.tk-period-columns-menu p { margin: 6px 0 0; font-size: 12px; }
+
+.tk-period-status-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tk-period-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.tk-period-chip span { font-variant-numeric: tabular-nums; color: var(--text-muted); font-weight: 500; }
+.tk-period-chip.is-active span { color: inherit; }
+
+.tk-period-message { margin: 0; font-size: 13px; color: var(--text-muted); }
+.tk-period-message.is-error { color: color-mix(in srgb, #a3341f var(--ink-keep), #fecaca); font-weight: 600; }
+
+.tk-period-table-wrap { max-height: calc(100vh - 330px); min-height: 240px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; }
+.tk-period-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.tk-period-table th { position: sticky; top: 0; z-index: 2; padding: 9px 10px; text-align: left; white-space: nowrap; font-size: 12px; font-weight: 700; color: var(--text-muted); background: var(--surface-muted); border-bottom: 1px solid var(--border); }
+.tk-period-table td { padding: 7px 10px; white-space: nowrap; border-bottom: 1px solid var(--border); color: var(--text); }
+.tk-period-table .is-date { position: sticky; left: 0; z-index: 1; background: var(--surface); font-weight: 600; font-variant-numeric: tabular-nums; }
+.tk-period-table th.is-date { z-index: 3; background: var(--surface-muted); }
+.tk-period-table .is-number { text-align: right; font-variant-numeric: tabular-nums; }
+.tk-period-table tr.is-new-day td { border-top: 2px solid color-mix(in srgb, #9fc7e8 var(--tint-line), var(--border)); }
+.tk-period-table tbody tr:hover td { background: var(--surface-muted); }
+.tk-period-status { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+.tk-period-empty { padding: 28px 10px !important; text-align: center; color: var(--text-muted) !important; }
+.tk-period-pages { display: flex; align-items: center; justify-content: flex-end; gap: 10px; font-size: 13px; color: var(--text-muted); }

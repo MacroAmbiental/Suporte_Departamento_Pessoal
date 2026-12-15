@@ -82,6 +82,7 @@ import type { DeleteImpact } from "@/common/components/DeleteImpactModal";
 import { buildDomainDeletionImpact } from "@/common/utils/deletionImpact";
 import MultiSelect from "../../../common/components/MultiSelect";
 import TimekeepingPagination from "@/modules/timekeeping/components/TimekeepingPagination";
+import TimekeepingPeriodView, { type PeriodRow } from "@/modules/timekeeping/components/TimekeepingPeriodView";
 import type {
   AttendanceStatus,
   BenefitContract,
@@ -2221,6 +2222,8 @@ export default function Timekeeping() {
   const [columnFilterMenuPosition, setColumnFilterMenuPosition] =
     useState<ColumnFilterMenuPosition | null>(null);
   const columnFilterMenuRef = useRef<HTMLDivElement | null>(null);
+  // Abas da tela: "day" = tabela do dia (edição); "period" = funcionários dia a dia (só leitura).
+  const [viewTab, setViewTab] = useState<"day" | "period">("day");
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [reportFormat, setReportFormat] = useState<ReportFormat>("excel");
   const [reportColumnKeys, setReportColumnKeys] = useState<string[] | null>(null);
@@ -7571,6 +7574,52 @@ export default function Timekeeping() {
     openCreateColumn();
   });
 
+  // Aba "Por período": mesmas linhas do Excel (funcionários de cada dia, já com os filtros da tela).
+  async function loadPeriodRows(start: string, end: string): Promise<PeriodRow[]> {
+    const dates = dateRange(start, end);
+    const periodRecords = await loadTimeRecordsRangeVerified(start, end);
+    const recordMap = new Map(periodRecords.map((record) => [`${record.employeeId}:${record.date}`, record]));
+    const employeesByDate = buildReportEmployeesByDate(dates, periodRecords);
+    const periodColumns = columns;
+    const rows: PeriodRow[] = [];
+    dates.forEach((date) => {
+      sortEmployeesForDate(employeesByDate.get(date) || [], date).forEach((employee) => {
+        const record = reportDisplayRecordForDate(employee, date, recordMap);
+        const cells: Record<string, string | number> = {};
+        periodColumns.forEach((column) => { cells[column.key] = reportCellValue(employee, record, column); });
+        const status = isDiaristaFerias(record) ? "diarista_ferias" : String(record.status || "");
+        rows.push({
+          key: `${date}:${employee.id}`,
+          date,
+          employeeName: employee.name,
+          status,
+          statusLabel: isDiaristaFerias(record) ? DIARISTA_FERIAS_LABEL : statusDisplayText(record.status),
+          cells,
+        });
+      });
+    });
+    return rows;
+  }
+
+  function periodStatusStyle(status: string) {
+    const condition = statusConditionFor(status === "diarista_ferias" ? "present" : status);
+    return condition ? { background: condition.rowColor, color: condition.textColor } : {};
+  }
+
+  function openReportModal(start: string, end: string) {
+    setReportStartDate(start);
+    setReportEndDate(end);
+    setReportColumnKeys((current) => {
+      const availableKeys = reportColumnOptions.map((column) => column.key);
+      return current && current.length ? sanitizeColumnSelection(current, availableKeys) : availableKeys;
+    });
+    setReportModalOpen(true);
+  }
+
+  const periodFiltersKey = JSON.stringify({ ...filters, date: "" });
+  const periodInitialEnd = filters.date || todayISO();
+  const periodInitialStart = `${periodInitialEnd.slice(0, 8)}01`;
+
   return (
     <section className="page timekeeping-page">
       <datalist id="timekeeping-cid-options">
@@ -7611,19 +7660,7 @@ export default function Timekeeping() {
             className="btn btn-secondary"
             type="button"
             disabled={busy}
-            onClick={() => {
-              setReportStartDate(filters.date || todayISO());
-              setReportEndDate(filters.date || todayISO());
-              setReportColumnKeys((current) => {
-                const availableKeys = reportColumnOptions.map(
-                  (column) => column.key,
-                );
-                return current && current.length
-                  ? sanitizeColumnSelection(current, availableKeys)
-                  : availableKeys;
-              });
-              setReportModalOpen(true);
-            }}
+            onClick={() => openReportModal(filters.date || todayISO(), filters.date || todayISO())}
           >
             <FileSpreadsheet size={16} /> Exportar relatório
           </button>
@@ -8269,7 +8306,35 @@ export default function Timekeeping() {
         </article>
       ) : null}
 
-      <article className="panel">
+      <nav className="tk-view-tabs" aria-label="Visualização do ponto">
+        <button type="button" className={viewTab === "day" ? "is-active" : ""} aria-current={viewTab === "day" ? "page" : undefined} onClick={() => setViewTab("day")}>
+          <Clock size={16} /> Dia
+        </button>
+        <button type="button" className={viewTab === "period" ? "is-active" : ""} aria-current={viewTab === "period" ? "page" : undefined} onClick={() => setViewTab("period")}>
+          <CalendarDays size={16} /> Por período
+        </button>
+      </nav>
+
+      {viewTab === "period" ? (
+        <TimekeepingPeriodView
+          initialStart={periodInitialStart}
+          initialEnd={periodInitialEnd}
+          columns={reportColumnsForSelection().map((column) => {
+            const kind = reportColumnKind(column);
+            return { key: column.key, label: column.label, numeric: kind === "metric" || kind === "time" };
+          })}
+          columnOptions={reportColumnOptions}
+          selectedColumnKeys={selectedReportColumnKeys}
+          onToggleColumn={toggleReportColumn}
+          onSelectAllColumns={selectAllReportColumns}
+          filtersKey={periodFiltersKey}
+          loadRows={loadPeriodRows}
+          statusStyle={periodStatusStyle}
+          onExport={openReportModal}
+        />
+      ) : null}
+
+      <article className="panel" style={viewTab !== "day" ? { display: "none" } : undefined}>
         <div className="panel-header">
           <div>
             <h2 className="panel-title">
