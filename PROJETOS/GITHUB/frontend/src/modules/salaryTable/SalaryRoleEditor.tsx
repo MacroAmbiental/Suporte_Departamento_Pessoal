@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Check, X } from "lucide-react";
 import ModalPortal from "@/modules/shared/ModalPortal";
 import { formatCurrency } from "@/utils/format";
-import { computeLevels, salaryRoleId, type SalaryTableRole, type SalaryTableRoleDraft } from "./salaryTableModel";
+import { computeLevels, followsCct, salaryRoleId, type SalaryTableRole, type SalaryTableRoleDraft } from "./salaryTableModel";
 
 // Aceita "1.927,00", "1.927", "1927,5" ou "1927.5". Ponto seguido de grupos de
 // 3 dígitos é milhar ("1.718" = mil setecentos e dezoito, não 1,718).
@@ -35,6 +35,9 @@ export default function SalaryRoleEditor({ role, categories, existingIds, nextOr
   const [percent, setPercent] = useState(role ? percentField(role.percent) : "");
   const [fixed, setFixed] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(role?.fixedLevels || {}).map(([key, value]) => [key, moneyField(value)])));
   const [active, setActive] = useState(role?.active ?? true);
+  // segue a CCT: null = pela categoria (Profissionais, Auxiliares, Máquinas, Encarregados)
+  const [cct, setCct] = useState<boolean | null>(typeof role?.followsCct === "boolean" ? role.followsCct : null);
+  const cctChecked = cct ?? followsCct({ ...(role as SalaryTableRole), category });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -74,6 +77,7 @@ export default function SalaryRoleEditor({ role, categories, existingIds, nextOr
         active,
         order: role?.order ?? nextOrder,
         source: role?.source || "",
+        ...(cct !== null ? { followsCct: cct } : {}),
       }, role?.createdAt);
       onClose();
     } catch (saveError) {
@@ -129,6 +133,7 @@ export default function SalaryRoleEditor({ role, categories, existingIds, nextOr
           </table>
         ) : null}
 
+        <label className="salary-table-check"><input type="checkbox" checked={cctChecked} onChange={(event) => setCct(event.target.checked)} /> Segue a CCT (ao mudar os valores, o salário dos CLTs desta função é reajustado, com prévia antes)</label>
         <label className="salary-table-check"><input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)} /> Função ativa (inativa não aparece como sugestão)</label>
 
         {error ? <p className="salary-table-error">{error}</p> : null}

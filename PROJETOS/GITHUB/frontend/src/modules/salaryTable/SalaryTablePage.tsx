@@ -3,10 +3,15 @@ import { FileUp, Lock, Pencil, Plus } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useDomainData } from "@/hooks/useDomainData";
 import { formatCurrency } from "@/utils/format";
-import { computeLevels, formatPercent, type SalaryTableRole } from "./salaryTableModel";
+import { computeLevels, followsCct, formatPercent, planCctAdjustment, type SalaryAdjustmentPlan, type SalaryTableRole, type SalaryTableRoleDraft } from "./salaryTableModel";
+import { employeeKindOf } from "@/common/utils/employeeKind";
+import SalaryAdjustmentModal from "./SalaryAdjustmentModal";
 import { useSalaryTable } from "./useSalaryTable";
 import SalaryRoleEditor from "./SalaryRoleEditor";
 import SalaryTableImport from "./SalaryTableImport";
+import SalaryByPersonTab from "./SalaryByPersonTab";
+
+type PendingRole = { id: string; role: SalaryTableRoleDraft; createdAt?: string };
 import "./salaryTable.css";
 
 const normalize = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -20,11 +25,65 @@ export default function SalaryTablePage() {
   const [unlocked, setUnlocked] = useState(false);
   const [checking, setChecking] = useState(false);
   const askedOnOpen = useRef(false);
-  const { roles, ready, loadError, saveRole, importRoles } = useSalaryTable(unlocked, user?.name || user?.username || "");
+  const { roles, ready, loadError, importRoles } = useSalaryTable(unlocked, user?.name || user?.username || "");
   const [search, setSearch] = useState("");
   const [showInactive, setShowInactive] = useState(false);
   const [editing, setEditing] = useState<SalaryTableRole | "new" | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [tab, setTab] = useState<"funcoes" | "pessoas">("funcoes");
+  const [pending, setPending] = useState<{ items: PendingRole[]; plan: SalaryAdjustmentPlan } | null>(null);
+  const canAdjust = can("employees", "edit");
+
+  // Reajuste da CCT (2026-12-15): salvar função ou importar a planilha passa pela
+  // prévia quando muda salário de CLT; sem mudança, grava direto.
+  async function stageRoles(items: PendingRole[]) {
+    const now = new Date().toISOString();
+    const byId = new Map(roles.map((role) => [role.id, role]));
+    items.forEach(({ id, role, createdAt }) => byId.set(id, { ...role, id, createdAt: createdAt || now, updatedAt: now }));
+    const clts = data.employees.filter((employee) => employee.status === "active" && employeeKindOf(employee) === "company");
+    const plan = planCctAdjustment(roles, Array.from(byId.values()), clts);
+    // função da CCT com valor mudado sempre mostra a prévia, mesmo sem CLT para reajustar
+    if (plan.roles.length || plan.changes.length || plan.review.length) {
+      setPending({ items, plan });
+      return;
+    }
+    await importRoles(items);
+  }
+
+  async function applyAdjustment(effectiveDate: string, onProgress: (done: number) => void) {
+    if (!pending) return { applied: 0, failed: [] };
+    await importRoles(pending.items);
+    const failed: { name: string; message: string }[] = [];
+    let applied = 0;
+    for (const [index, change] of pending.plan.changes.entries()) {
+      const current = data.employees.find((employee) => employee.id === change.employee.id);
+      try {
+        if (!current || current.status !== "active") throw new Error("não está mais ativo");
+        if (Number(current.salary || 0) !== change.from) throw new Error("o salário mudou desde a prévia");
+        const now = new Date().toISOString();
+        await data.upsertEmployee({ ...current, salary: change.to, updatedAt: now });
+        await data.upsertEmployeePromotion({
+          employeeId: current.id,
+          effectiveDate,
+          previousRole: current.role || "",
+          newRole: current.role || "",
+          previousPosition: current.position || "",
+          newPosition: current.position || "",
+          previousSalary: change.from,
+          newSalary: change.to,
+          previousWeeklyHours: Number(current.weeklyHours || 0),
+          newWeeklyHours: Number(current.weeklyHours || 0),
+          notes: `Reajuste da Tabela Salarial (CCT) — ${change.roleName}${change.level ? ` nível ${change.level}` : ""}: ${change.rule}.`,
+          createdAt: now,
+        });
+        applied++;
+      } catch (applyError) {
+        failed.push({ name: change.employee.name, message: applyError instanceof Error ? applyError.message : "erro ao gravar" });
+      }
+      onProgress(index + 1);
+    }
+    return { applied, failed };
+  }
 
   async function unlock() {
     if (checking) return;
@@ -91,6 +150,12 @@ export default function SalaryTablePage() {
         ) : null}
       </div>
 
+      <div className="salary-table-tabs" role="tablist" aria-label="Tabela Salarial">
+        <button type="button" role="tab" aria-selected={tab === "funcoes"} className={`salary-table-tab${tab === "funcoes" ? " is-active" : ""}`} onClick={() => setTab("funcoes")}>Tabela por função</button>
+        <button type="button" role="tab" aria-selected={tab === "pessoas"} className={`salary-table-tab${tab === "pessoas" ? " is-active" : ""}`} onClick={() => setTab("pessoas")}>Salário por pessoa</button>
+      </div>
+
+      {tab === "pessoas" ? <SalaryByPersonTab roles={roles} /> : <>
       <div className="salary-table-toolbar">
         <input type="search" name="salary-table-search" autoComplete="off" placeholder="Buscar função ou categoria" value={search} onChange={(event) => setSearch(event.target.value)} />
         {inactiveCount ? (
@@ -140,7 +205,7 @@ export default function SalaryTablePage() {
                     const levels = computeLevels(role);
                     return (
                       <tr key={role.id} className={role.active ? "" : "is-inactive"}>
-                        <td><strong>{role.name}</strong>{role.active ? null : <span className="salary-table-badge">Inativa</span>}</td>
+                        <td><strong>{role.name}</strong>{followsCct(role) ? <span className="salary-table-badge is-cct" title="Segue a CCT: mudar os valores reajusta os CLTs desta função">CCT</span> : null}{role.active ? null : <span className="salary-table-badge">Inativa</span>}</td>
                         <td className="is-number">{formatPercent(role.percent)}</td>
                         {Array.from({ length: levelCount }, (_, index) => (
                           <td className="is-number" key={index}>
@@ -167,6 +232,7 @@ export default function SalaryTablePage() {
           </section>
         );
       })}
+      </>}
 
       {editing ? (
         <SalaryRoleEditor
@@ -175,11 +241,21 @@ export default function SalaryTablePage() {
           existingIds={new Set(roles.map((role) => role.id))}
           nextOrder={roles.reduce((max, role) => Math.max(max, role.order), -1) + 1}
           onClose={() => setEditing(null)}
-          onSave={saveRole}
+          onSave={(id, role, createdAt) => stageRoles([{ id, role, createdAt }])}
         />
       ) : null}
 
-      {importOpen ? <SalaryTableImport roles={roles} onClose={() => setImportOpen(false)} onImport={importRoles} /> : null}
+      {pending ? (
+        <SalaryAdjustmentModal
+          plan={pending.plan}
+          canAdjust={canAdjust}
+          onCancel={() => setPending(null)}
+          onSaveTableOnly={async () => { await importRoles(pending.items); setPending(null); }}
+          onApply={applyAdjustment}
+        />
+      ) : null}
+
+      {importOpen ? <SalaryTableImport roles={roles} onClose={() => setImportOpen(false)} onImport={stageRoles} /> : null}
     </section>
   );
 }

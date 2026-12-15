@@ -38,6 +38,7 @@ export function useSalaryTable(enabled: boolean, userName: string) {
     active: role.active,
     order: role.order,
     source: role.source || "",
+    ...(typeof role.followsCct === "boolean" ? { followsCct: role.followsCct } : {}),
     createdAt,
     updatedAt: now,
     updatedBy: userName,

@@ -63,6 +63,7 @@ export default function SalaryTableImport({ roles, onClose, onImport }: {
           fixedLevels: role.fixedLevels || {},
           active: existing ? existing.active : role.active,
           order: existing ? existing.order : nextOrder + index,
+          ...(typeof existing?.followsCct === "boolean" ? { followsCct: existing.followsCct } : {}),
           source: file.name,
         },
       })));
