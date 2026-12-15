@@ -1,4 +1,4 @@
-import { collection, doc, getDocs, query, where, writeBatch } from "firebase/firestore";
+import { collection, doc, getDocs, increment, query, where, writeBatch } from "firebase/firestore";
 import { firestore } from "@/services/firebase";
 import type { BenefitContract, Employee } from "@/types/domain";
 import { periodKey, periodRange, type BenefitPeriodPart } from "../calculation/benefitCalculation";
@@ -61,6 +61,11 @@ export type BenefitOrder = {
   total: number;
   replacedCredits: number;
   status: "active" | "cancelled";
+  // estornos de funcionários deste pedido (fatia 2, 15/12/2026)
+  reversedCredits?: number;
+  statusReason?: string;
+  cancelledAt?: string;
+  cancelledBy?: BenefitPerson;
   createdAt: string;
   createdBy: BenefitPerson;
   updatedAt: string;
@@ -172,4 +177,55 @@ export async function saveBenefitOrder(params: {
     await batch.commit();
   }
   return { orderId: orderRef.id, replaced: replaced.length };
+}
+
+// ───────── Histórico, cancelar e estornar (fatia 2, 15/12/2026) ─────────
+// Cancelado = o pedido não valeu (não foi enviado / foi refeito): todas as linhas
+// ativas do pedido viram "cancelled". Estornado = o crédito foi feito e depois
+// devolvido: só a linha daquele funcionário vira "reversed". A Performance lê a
+// situação e a data da última alteração (updatedAt) de cada linha.
+
+export async function loadBenefitOrders(benefitId: string) {
+  const db = requireFirestore();
+  const snapshot = await getDocs(query(collection(db, BENEFIT_ORDERS_COLLECTION), where("benefitId", "==", benefitId)));
+  return snapshot.docs
+    .map((item) => ({ id: item.id, ...(item.data() as Omit<BenefitOrder, "id">) }))
+    .sort((a, b) => b.periodStart.localeCompare(a.periodStart) || b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function loadOrderCredits(orderId: string) {
+  const db = requireFirestore();
+  const snapshot = await getDocs(query(collection(db, BENEFIT_CREDITS_COLLECTION), where("orderId", "==", orderId)));
+  return snapshot.docs
+    .map((item) => ({ id: item.id, ...(item.data() as Omit<BenefitCredit, "id">) }))
+    .sort((a, b) => a.employeeName.localeCompare(b.employeeName));
+}
+
+export async function cancelBenefitOrder(order: BenefitOrder, reason: string, person: BenefitPerson) {
+  const db = requireFirestore();
+  const now = new Date().toISOString();
+  const active = (await loadOrderCredits(order.id)).filter((credit) => credit.status === "active");
+  type Write = (batch: ReturnType<typeof writeBatch>) => void;
+  const writes: Write[] = [
+    (batch) => batch.update(doc(db, BENEFIT_ORDERS_COLLECTION, order.id), { status: "cancelled", statusReason: reason, cancelledAt: now, cancelledBy: person, updatedAt: now }),
+    ...active.map<Write>((credit) => (batch) => batch.update(doc(db, BENEFIT_CREDITS_COLLECTION, credit.id), {
+      status: "cancelled", statusReason: `Pedido cancelado: ${reason}`, updatedAt: now, updatedBy: person,
+    })),
+  ];
+  for (let index = 0; index < writes.length; index += 450) {
+    const batch = writeBatch(db);
+    writes.slice(index, index + 450).forEach((write) => write(batch));
+    await batch.commit();
+  }
+  return { cancelled: active.length };
+}
+
+export async function reverseBenefitCredit(credit: BenefitCredit, reason: string, person: BenefitPerson) {
+  if (credit.status !== "active") throw new Error("Só dá para estornar um crédito ativo.");
+  const db = requireFirestore();
+  const now = new Date().toISOString();
+  const batch = writeBatch(db);
+  batch.update(doc(db, BENEFIT_CREDITS_COLLECTION, credit.id), { status: "reversed", statusReason: reason, updatedAt: now, updatedBy: person });
+  batch.update(doc(db, BENEFIT_ORDERS_COLLECTION, credit.orderId), { reversedCredits: increment(1), updatedAt: now });
+  await batch.commit();
 }

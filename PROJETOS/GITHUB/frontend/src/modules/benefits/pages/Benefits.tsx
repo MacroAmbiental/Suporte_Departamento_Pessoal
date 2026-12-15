@@ -17,6 +17,7 @@ import {
   PanelLeftOpen,
   Plus,
   PlusCircle,
+  ReceiptText,
   RefreshCcw,
   RotateCcw,
   Save,
@@ -46,6 +47,7 @@ import type { BenefitContract, BenefitType, Employee, EmployeeBenefit, Timekeepi
 import { createId, formatCurrency, normalizeUrl, todayISO } from "@/utils/format";
 import { parseBenefitExcelFile } from "@/utils/benefitExcelImport";
 import BenefitCalculationSheet from "@/modules/benefits/components/BenefitCalculationSheet";
+import BenefitCreditsTab from "@/modules/benefits/components/BenefitCreditsTab";
 import BenefitRuleEditor from "@/modules/benefits/components/BenefitRuleEditor";
 import { employeeKindLabels, employeeKindOf } from "@/common/utils/employeeKind";
 import BenefitEmployeesTable, {
@@ -109,7 +111,7 @@ type BenefitTableSnapshot = {
 
 const navigationCollapsedStorageKey = "benefits:navigationCollapsed";
 
-type BenefitsTab = "employees" | "calc" | "rule" | "table" | "settings" | "history";
+type BenefitsTab = "employees" | "calc" | "rule" | "credits" | "table" | "settings" | "history";
 type EmployeeQuickFilter = "selected" | "unselected" | "ineligible";
 type BenefitSurveyPeriod = "15" | "30";
 type BenefitSystemPeriod = "first_half" | "second_half" | "month" | "custom";
@@ -2500,6 +2502,7 @@ export default function Benefits() {
                 <button type="button" className={activeTab === "employees" ? "is-active" : ""} onClick={() => setActiveTab("employees")}><Users size={16} /> Funcionários</button>
                 <button type="button" className={activeTab === "calc" ? "is-active" : ""} onClick={() => setActiveTab("calc")}><Calculator size={16} /> Apuração</button>
                 <button type="button" className={activeTab === "rule" ? "is-active" : ""} onClick={() => setActiveTab("rule")}><Settings2 size={16} /> Regra de cálculo</button>
+                <button type="button" className={activeTab === "credits" ? "is-active" : ""} onClick={() => setActiveTab("credits")}><ReceiptText size={16} /> Créditos enviados</button>
               </nav>
 
               <div className="benefits-tab-content">
@@ -2599,6 +2602,8 @@ export default function Benefits() {
                     onSaveRule={saveCalcRule}
                   />
                 ) : null}
+
+                {activeTab === "credits" ? <BenefitCreditsTab key={selectedBenefit.id} benefit={selectedBenefit} /> : null}
 
                 {activeTab === "table" ? (
                   <section className="benefits-table-tab">
