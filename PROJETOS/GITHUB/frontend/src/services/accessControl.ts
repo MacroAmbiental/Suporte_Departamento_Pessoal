@@ -41,6 +41,7 @@ export const systemScreens: SystemScreen[] = [
   { key: "benefits", label: "Benefícios", path: "/app/benefits", group: "Funcionários", actions: ALL },
   { key: "dismissed", label: "Demitidos", path: "/app/employees?tab=demitidos", group: "Funcionários", actions: VIEW, hint: "Lista de desligados (alterações seguem a permissão de Funcionários)." },
   { key: "salaryTable", label: "Tabela Salarial", path: "/app/employees?tab=tabela-salarial", group: "Funcionários", actions: VIEW_EDIT, hint: "Editar = alterar faixas e valores." },
+  { key: "workJourney", label: "Jornada", path: "/app/employees?tab=jornada", group: "Funcionários", actions: VIEW_EDIT, hint: "Editar = criar jornadas e trocar o horário dos funcionários (também exige editar Funcionários)." },
   { key: "abandonment", label: "Processo de Abandono", path: "/app/processo-abandono", group: "Funcionários", actions: VIEW_EDIT, hint: "Editar = mover cartões e registrar o processo." },
   { key: "classification", label: "Processo de Classificação", path: "/app/processo-classificacao", group: "Funcionários", actions: VIEW_EDIT, hint: "Editar = registrar etapas e efetivar a mudança no cadastro." },
   { key: "hrControl", label: "Controle RH", path: "/app/hr-control", group: "Administração", actions: VIEW, hint: "Também abre para quem vê o Controle de ponto." },
@@ -57,6 +58,7 @@ export const inheritedScreens: Partial<Record<AppScreen, AppScreen>> = {
   employeeProcesses: "employees",
   dismissed: "employees",
   salaryTable: "employees",
+  workJourney: "employees",
 };
 
 type Matrix = Partial<Record<AppScreen, PermissionAction[]>>;

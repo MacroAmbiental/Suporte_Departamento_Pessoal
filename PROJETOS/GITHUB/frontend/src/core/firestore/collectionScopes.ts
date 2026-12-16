@@ -6,7 +6,7 @@ export type DomainCollectionName = keyof DomainSnapshot;
  * Coleções carregadas apenas quando a tela correspondente está aberta.
  * Coleções grandes não ficam com listener em tempo real por padrão.
  */
-type EmployeeTabScreen = "employeeProcesses" | "dismissed" | "salaryTable";
+type EmployeeTabScreen = "employeeProcesses" | "dismissed" | "salaryTable" | "workJourney";
 const baseScopes: Record<Exclude<AppScreen, EmployeeTabScreen>, DomainCollectionName[]> = {
   dashboard: ["customModules"],
   companies: [
@@ -202,6 +202,7 @@ const screenScopes: Record<AppScreen, DomainCollectionName[]> = {
   employeeProcesses: baseScopes.employees,
   dismissed: baseScopes.employees,
   salaryTable: baseScopes.employees,
+  workJourney: baseScopes.employees,
 };
 
 /**

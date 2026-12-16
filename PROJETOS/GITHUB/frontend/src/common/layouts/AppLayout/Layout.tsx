@@ -64,6 +64,7 @@ const navItems: {
     { to: "/app/benefits", label: "Benefícios", icon: Gift, screen: "benefits", subpage: "beneficios" },
     { to: "/app/employees?tab=demitidos", label: "Demitidos", icon: X, screen: "dismissed", subpage: "demitidos" },
     { to: "/app/employees?tab=tabela-salarial", label: "Tabela Salarial", icon: Wallet, screen: "salaryTable", subpage: "tabela-salarial" },
+    { to: "/app/employees?tab=jornada", label: "Jornada", icon: Clock, screen: "workJourney", subpage: "jornada" },
     { to: "/app/processo-abandono", label: "Processo de Abandono", icon: UserX, screen: "abandonment", subpage: "processo-abandono" },
     { to: "/app/processo-classificacao", label: "Processo de Classificação", icon: TrendingUp, screen: "classification", subpage: "processo-classificacao" },
     { to: "/app/hr-control", label: "Controle RH", icon: ChartColumn, screen: "hrControl" },
@@ -231,9 +232,9 @@ export default function Layout() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const today = todayISO();
   const activeAlerts = alertsToNotify(domain.documentAlerts, domain.employeeDocuments, domain.employees, today).length;
-  const visibleNavItems = useMemo(() => navItems.filter((item) => can(item.screen, "view") || (item.screen === "employees" && !item.subpage && (["vacation", "afastados", "benefits", "timekeeping", "abandonment", "classification", "employeeProcesses", "dismissed", "salaryTable"] as AppScreen[]).some((screen) => can(screen, "view"))) || (item.screen === "records" && !item.subpage && (can("notifications", "view") || can("aso", "view")))), [can]);
+  const visibleNavItems = useMemo(() => navItems.filter((item) => can(item.screen, "view") || (item.screen === "employees" && !item.subpage && (["vacation", "afastados", "benefits", "timekeeping", "abandonment", "classification", "employeeProcesses", "dismissed", "salaryTable", "workJourney"] as AppScreen[]).some((screen) => can(screen, "view"))) || (item.screen === "records" && !item.subpage && (can("notifications", "view") || can("aso", "view")))), [can]);
   const currentScreen = useMemo(() => screenFromPathname(location.pathname), [location.pathname]);
-  const employeeSubItems = useMemo(() => visibleNavItems.filter((item) => item.subpage && ["employees", "vacation", "afastados", "benefits", "timekeeping", "abandonment", "classification", "employeeProcesses", "dismissed", "salaryTable"].includes(item.screen)), [visibleNavItems]);
+  const employeeSubItems = useMemo(() => visibleNavItems.filter((item) => item.subpage && ["employees", "vacation", "afastados", "benefits", "timekeeping", "abandonment", "classification", "employeeProcesses", "dismissed", "salaryTable", "workJourney"].includes(item.screen)), [visibleNavItems]);
   const recordSubItems = useMemo(() => visibleNavItems.filter((item) => item.subpage && (item.screen === "notifications" || item.screen === "aso")), [visibleNavItems]);
   const employeeTab = new URLSearchParams(location.search).get("tab");
   const isEmployeeProcessActive = currentScreen === "employees" && employeeTab === "processos";

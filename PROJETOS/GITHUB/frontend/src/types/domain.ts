@@ -41,7 +41,8 @@ export type AppScreen =
   | "toolbox"
   | "employeeProcesses"
   | "dismissed"
-  | "salaryTable";
+  | "salaryTable"
+  | "workJourney";
 export type PermissionAction = "view" | "create" | "edit" | "delete" | "manage";
 
 export type AuditAction = "create" | "edit" | "delete" | "deactivate" | "bulk";
@@ -518,6 +519,12 @@ export interface Employee {
   position?: string;
   workSchedule?: string;
   workScheduleDays?: WorkScheduleDay[];
+  /** Início da jornada atual ("" = desde sempre); ver common/utils/workJourney. */
+  workScheduleSince?: string;
+  /** Jornadas anteriores, cada uma com o último dia em que valeu. */
+  workSchedulePrevious?: { until: string; days: WorkScheduleDay[]; journeyId?: string }[];
+  /** Jornada da aba Jornada aplicada ao funcionário. */
+  workJourneyId?: string;
   weeklyHours?: number;
   salary?: number;
   admissionDate: string;

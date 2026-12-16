@@ -1,3 +1,4 @@
+import { journeyFieldsOf } from "@/modules/workJourney/workJourneyModel";
 import ModalPortal from "@/modules/shared/ModalPortal";
 import { employeeLeadershipChanges, groupLeadershipEmployees, type EmployeeStructureSelection } from "@/common/utils/teamLeadership";
 import { archiveEmployeeProcess } from "@/modules/employeeProcesses/utils/processHistory";
@@ -141,6 +142,8 @@ interface DomainDataContextValue extends DomainSnapshot {
   upsertEmployeeBenefit: (payload: UpsertPayload<EmployeeBenefit>) => Promise<EmployeeBenefit>;
   upsertEmployee: (payload: UpsertPayload<Employee>, selection?: EmployeeStructureSelection) => Promise<Employee>;
   saveEmployeesRegistrationFields: (updates: { employeeId: string; fields: Record<string, string> }[], description: string) => Promise<number>;
+  /** Troca a jornada de vários funcionários de uma vez (aba Jornada), com Desfazer. */
+  saveEmployeesJourney: (updates: { employeeId: string; patch: Partial<Employee> }[], description: string) => Promise<number>;
   upsertEmployeePromotion: (payload: UpsertPayload<EmployeePromotion>) => Promise<EmployeePromotion>;
   upsertEmployeeDraft: (payload: UpsertPayload<EmployeeDraft>) => Promise<EmployeeDraft>;
   upsertAppDraft: (payload: UpsertPayload<AppDraft>) => Promise<AppDraft>;
@@ -640,12 +643,12 @@ export function DomainDataProvider({ children }: { children: ReactNode }) {
     setUndoState(null);
   }, []);
 
-  const registerUndo = useCallback((message: string, run: () => Promise<void>) => {
+  const registerUndo = useCallback((message: string, run: () => Promise<void>, duration = 8000) => {
     if (isUndoingRef.current) return;
     if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
 
     setUndoState({ message, run });
-    undoTimerRef.current = window.setTimeout(() => setUndoState(null), 8000);
+    undoTimerRef.current = window.setTimeout(() => setUndoState(null), duration);
   }, []);
 
   const runUndo = useCallback(async () => {
@@ -2186,6 +2189,47 @@ export function DomainDataProvider({ children }: { children: ReactNode }) {
     return after.length;
   }, [assertPermission, registerUndo, user]);
 
+  // Troca de jornada em lote (aba Jornada, 16/12/2026), com Desfazer.
+  const saveEmployeesJourney = useCallback(async (updates: { employeeId: string; patch: Partial<Employee> }[], description: string) => {
+    assertPermission("employees", "edit");
+    const byId = new Map(dataRef.current.employees.map((employee) => [employee.id, employee]));
+    const now = new Date().toISOString();
+    const before: Employee[] = [];
+    const after: Employee[] = [];
+    for (const { employeeId, patch } of updates) {
+      const employee = byId.get(employeeId);
+      if (!employee) continue;
+      before.push(employee);
+      after.push({ ...employee, ...patch, id: employee.id, updatedAt: now });
+    }
+    if (!after.length) return 0;
+
+    const apply = async (items: Employee[]) => {
+      await commitEntityBatch(items.map((item) => ({ type: "set" as const, collection: "employees" as const, item })));
+      const changed = new Map(items.map((item) => [item.id, item]));
+      setData((current) => {
+        const next = { ...current, employees: current.employees.map((employee) => changed.get(employee.id) || employee) };
+        dataRef.current = next;
+        return next;
+      });
+    };
+    await apply(after);
+    registerUndo(`Jornada de ${after.length} funcionário(s) atualizada.`, async () => {
+      // Só volta os campos da jornada, com vazio explícito (merge não apaga chave).
+      const current = new Map(dataRef.current.employees.map((employee) => [employee.id, employee]));
+      await apply(before.map((employee) => ({ ...(current.get(employee.id) || employee), ...journeyFieldsOf(employee) })));
+    }, 60000);
+    void writeAuditLog({
+      actor: user,
+      action: "bulk",
+      entityType: "employees",
+      entityLabel: "Funcionários",
+      description,
+      metadata: { count: after.length, fields: "workScheduleDays,workScheduleSince" },
+    }).catch(() => undefined);
+    return after.length;
+  }, [assertPermission, registerUndo, user]);
+
   const deleteOrganizationalNode = useCallback(async (id: string) => {
     const nodeIds = descendantNodeIds(id);
     return deleteMany({
@@ -2327,6 +2371,7 @@ export function DomainDataProvider({ children }: { children: ReactNode }) {
     upsertEmployeeBenefit: (payload) => upsert<EmployeeBenefit>("employeeBenefits", "employee-benefit", payload),
     upsertEmployee: upsertEmployeeValidated,
     saveEmployeesRegistrationFields,
+    saveEmployeesJourney,
     upsertEmployeePromotion: (payload) => upsert<EmployeePromotion>("employeePromotions", "promotion", payload),
     upsertEmployeeDraft: (payload) => upsert<EmployeeDraft>("employeeDrafts", "draft", payload),
     upsertAppDraft: (payload) => upsert<AppDraft>("appDrafts", "draft", payload),

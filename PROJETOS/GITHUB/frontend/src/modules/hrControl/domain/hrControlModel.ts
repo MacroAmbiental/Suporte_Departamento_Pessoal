@@ -1,3 +1,4 @@
+import { scheduleDaysOn } from "@/common/utils/workJourney";
 import type { Employee, TimeRecord, TimekeepingColumn, TimekeepingDayTable, WorkScheduleDay } from "@/types/domain";
 import { employeeKindOf } from "@/common/utils/employeeKind";
 import { isEmployeeTerminated } from "@/modules/employees/utils/employeeStatus";
@@ -471,7 +472,7 @@ export function dayMatchesDate(dayName: string, date: string) {
 }
 
 export function scheduleForDate(employee: Employee, date: string): WorkScheduleDay | undefined {
-  return employee.workScheduleDays?.filter((day) => day.enabled).find((day) => dayMatchesDate(day.day, date));
+  return scheduleDaysOn(employee, date)?.filter((day) => day.enabled).find((day) => dayMatchesDate(day.day, date));
 }
 
 export function timeToMinutes(value?: string) {
@@ -513,10 +514,10 @@ export function hasRegisteredSchedule(employee: Employee) {
   return Boolean(employee.workScheduleDays?.some((day) => hasCompleteSchedule(day)));
 }
 
-// A escala do funcionário só depende do dia da semana. Guarda o resultado por
+// A escala do funcionário depende do dia da semana e da jornada em vigor na data. Guarda o resultado por
 // funcionário (um cadastro atualizado chega como objeto novo e recalcula),
 // porque os gráficos chamam isto para cada funcionário × dia de 12 meses.
-const scheduleUsefulByEmployee = new WeakMap<Employee, { registered: boolean; byWeekday: Map<number, boolean> }>();
+const scheduleUsefulByEmployee = new WeakMap<Employee, { registered: boolean; byWeekday: Map<unknown, Map<number, boolean>> }>();
 
 function scheduleUsefulOn(employee: Employee, weekday: number, date: string) {
   let cached = scheduleUsefulByEmployee.get(employee);
@@ -525,10 +526,16 @@ function scheduleUsefulOn(employee: Employee, weekday: number, date: string) {
     scheduleUsefulByEmployee.set(employee, cached);
   }
   if (!cached.registered) return null;
-  let useful = cached.byWeekday.get(weekday);
+  const days = scheduleDaysOn(employee, date);
+  let byWeekday = cached.byWeekday.get(days);
+  if (!byWeekday) {
+    byWeekday = new Map();
+    cached.byWeekday.set(days, byWeekday);
+  }
+  let useful = byWeekday.get(weekday);
   if (useful === undefined) {
     useful = (scheduleDailyWorkMinutes(scheduleForDate(employee, date)) || 0) > 0;
-    cached.byWeekday.set(weekday, useful);
+    byWeekday.set(weekday, useful);
   }
   return useful;
 }

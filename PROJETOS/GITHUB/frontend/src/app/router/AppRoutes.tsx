@@ -15,6 +15,7 @@ const screenComponents: Record<AppScreen, LazyExoticComponent<ComponentType>> = 
   employeeProcesses: EmployeesPage,
   dismissed: EmployeesPage,
   salaryTable: EmployeesPage,
+  workJourney: EmployeesPage,
   dashboard: lazy(() => import("@/modules/dashboard/pages/Dashboard")),
   companies: lazy(() => import("@/modules/companies/pages/CompaniesPage")),
   records: lazy(() => import("@/modules/records/pages/Records")),

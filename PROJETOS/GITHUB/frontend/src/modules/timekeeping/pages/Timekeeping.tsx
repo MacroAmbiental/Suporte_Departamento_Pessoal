@@ -1,3 +1,4 @@
+import { overtimeDivisor, scheduleDaysOn } from "@/common/utils/workJourney";
 import { timekeepingTeamOptions, timekeepingTeamStructure } from "@/modules/timekeeping/utils/teamStructure";
 import ModalPortal from "@/modules/shared/ModalPortal";
 import { employeeKindOf, employeeKindLabels } from "@/common/utils/employeeKind";
@@ -937,7 +938,7 @@ function scheduleForDate(
   date: string,
 ): WorkScheduleDay | undefined {
   const enabledDays =
-    employee.workScheduleDays?.filter((day) => day.enabled) || [];
+    scheduleDaysOn(employee, date)?.filter((day) => day.enabled) || [];
   return enabledDays.find((day) => dayMatchesDate(day.day, date));
 }
 
@@ -1865,7 +1866,7 @@ function calculateTimeMetrics(
   const overtimePercent = hasWorkdayRule
     ? overtimeRateForDate(date, settings)
     : 0;
-  const baseHourValue = Number(employee.salary || 0) / 220;
+  const baseHourValue = Number(employee.salary || 0) / overtimeDivisor(date);
   const overtimeAmount = toFixed2(
     overtimeHours * baseHourValue * (1 + overtimePercent / 100),
   );
@@ -3457,7 +3458,7 @@ export default function Timekeeping() {
           )
           .map((record) => {
             const employee = employeeById.get(record.employeeId);
-            const baseHourValue = Number(employee?.salary || 0) / 220;
+            const baseHourValue = Number(employee?.salary || 0) / overtimeDivisor(record.date);
             return {
               ...record,
               status: (holidayKeepsStatus.has(String(record.status || "")) ? record.status : "holiday") as AttendanceStatus,
@@ -3486,7 +3487,7 @@ export default function Timekeeping() {
         )
         .map((record) => {
           const employee = employeeById.get(record.employeeId);
-          const baseHourValue = Number(employee?.salary || 0) / 220;
+          const baseHourValue = Number(employee?.salary || 0) / overtimeDivisor(record.date);
           return {
             ...record,
             ...(record.status === "holiday"
@@ -3719,7 +3720,7 @@ export default function Timekeeping() {
         : neutralStatus
           ? 0
           : (patch.absenceCount ?? calculated.absenceCount);
-    const baseHourValue = Number(employee.salary || 0) / 220;
+    const baseHourValue = Number(employee.salary || 0) / overtimeDivisor(filters.date);
     const overtimeAmount =
       neutralStatus || fullDayAbsence
         ? 0
@@ -5107,7 +5108,7 @@ export default function Timekeeping() {
           calculationSettings,
         );
         const overtimeHours = calculated.overtimeHours;
-        const baseHourValue = Number(employee.salary || 0) / 220;
+        const baseHourValue = Number(employee.salary || 0) / overtimeDivisor(row.date);
         const expectedWorkMinutes = normalLimitMinutesForEmployeeDate(
           employee,
           row.date,
@@ -8211,7 +8212,7 @@ export default function Timekeeping() {
                     a carga diaria da jornada do funcionario e o limite. Abaixo disso vira FALTAS,
                     acima disso vira EXTRAS.
                   </p>
-                  <p className="muted">• Valor hora base = salário ÷ 220.</p>
+                  <p className="muted">• Valor hora base = salário ÷ 220 até 15/12/2026, ÷ 210 a partir de 16/12/2026 e ÷ 200 a partir de 16/12/2027.</p>
                   <p className="muted">
                     • Acréscimos padrão: 50% seg–sex, 75% sábado, 120% domingo e
                     120% feriado.

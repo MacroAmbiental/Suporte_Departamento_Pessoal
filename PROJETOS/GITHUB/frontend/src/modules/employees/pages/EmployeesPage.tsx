@@ -3,6 +3,7 @@ import Employees from "./Employees";
 import { Navigate, useSearchParams } from "react-router-dom";
 import EmployeeProcesses from "@/modules/employeeProcesses/pages/EmployeeProcesses";
 import SalaryTablePage from "@/modules/salaryTable/SalaryTablePage";
+import WorkJourneyPage from "@/modules/workJourney/WorkJourneyPage";
 import { useAuth } from "@/hooks/useAuth";
 import { screenHref } from "@/services/secureRoutes";
 import type { AppScreen } from "@/types/domain";
@@ -12,6 +13,7 @@ const tabScreens: Record<string, AppScreen> = {
   processos: "employeeProcesses",
   demitidos: "dismissed",
   "tabela-salarial": "salaryTable",
+  jornada: "workJourney",
 };
 
 export default function EmployeesPage() {
@@ -29,7 +31,7 @@ export default function EmployeesPage() {
 
   if (!can(screen, "view")) {
     // Sem a aba pedida: vai para a primeira aba de Funcionários que a pessoa pode ver.
-    const fallback = (["employees", "employeeProcesses", "dismissed", "salaryTable"] as AppScreen[]).find((item) => item !== screen && can(item, "view"));
+    const fallback = (["employees", "employeeProcesses", "dismissed", "salaryTable", "workJourney"] as AppScreen[]).find((item) => item !== screen && can(item, "view"));
     if (fallback) return <Navigate to={screenHref(fallback)} replace />;
     return (
       <section className="page">
@@ -43,6 +45,7 @@ export default function EmployeesPage() {
 
   if (tab === "processos") return <EmployeeProcesses />;
   if (tab === "tabela-salarial") return <SalaryTablePage />;
+  if (tab === "jornada") return <WorkJourneyPage />;
   return (
     <EmployeesProvider>
       <Employees

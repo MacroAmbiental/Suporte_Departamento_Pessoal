@@ -1975,3 +1975,48 @@ export const sincronizarAfastamentoSecullum = onCall(
     return { ok: true };
   },
 );
+
+// SÓ LEITURA (16/12/2026): aba Jornada. Devolve os horários cadastrados no
+// Secullum e em qual deles cada funcionário não demitido está.
+export const listarHorariosSecullum = onCall(
+  { region: "southamerica-east1", timeoutSeconds: 60, secrets: [SECULLUM_USERNAME, SECULLUM_PASSWORD, SECULLUM_BANK_ID] },
+  async (request) => {
+    await exigirPermissaoDP(request, "workJourney", "view");
+    const token = await getToken();
+    const [horarios, funcs] = await Promise.all([
+      apiGet<Array<Record<string, unknown>>>("/IntegracaoExterna/Horarios", token, {}),
+      apiGet<Func[]>("/IntegracaoExterna/Funcionarios", token, {}),
+    ]);
+    const numeroPorId = new Map<string, string>();
+    (horarios || []).forEach((h) => {
+      const id = pickField(h, ["Id"]);
+      if (id !== undefined) numeroPorId.set(String(id), String(pickField(h, ["Numero"]) ?? ""));
+    });
+    return {
+      // Horário não tem dado pessoal: vai inteiro, a tela mostra o que reconhecer.
+      horarios: (horarios || []).map((h) => ({
+        numero: String(pickField(h, ["Numero"]) ?? ""),
+        descricao: String(pickField(h, ["Descricao", "Nome"]) ?? ""),
+        detalhes: JSON.stringify(h),
+      })),
+      funcionarios: (funcs || [])
+        .filter((f) => !pickField(f, ["Demissao"]))
+        .map((f) => {
+          const obj = pickField(f, ["Horario"]);
+          const horario = obj && typeof obj === "object" ? obj as Record<string, unknown> : {};
+          return {
+            cpf: onlyDigits(f.Cpf),
+            nome: String(f.Nome ?? ""),
+            horario: String(
+              pickField(f, ["HorarioNumero", "NumeroHorario"])
+              ?? pickField(horario, ["Numero"])
+              ?? numeroPorId.get(String(pickField(f, ["HorarioId"]) ?? ""))
+              ?? "",
+            ),
+          };
+        }),
+      // Só nomes de campos, para conferir o formato que o Secullum devolve.
+      camposFuncionario: [...new Set((funcs || []).flatMap((f) => Object.keys(f)))].sort(),
+    };
+  },
+);

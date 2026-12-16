@@ -1,0 +1,35 @@
+/* Jornada (Funcionários > Jornada). */
+.journey-page { max-width: none; display: grid; gap: 14px; }
+.journey-page .page-header { align-items: flex-start; gap: 16px; }
+.journey-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
+.journey-tab { padding: 9px 14px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--text-muted); font: inherit; font-weight: 600; cursor: pointer; }
+.journey-tab.is-active { border-bottom-color: currentColor; color: color-mix(in srgb, #155a8d var(--ink-keep), #e5e7eb); }
+.journey-summary, .journey-total, .journey-error, .journey-note { margin: 0; }
+.journey-heading { margin: 6px 0 0; font-size: 17px; }
+.journey-toolbar, .journey-chips, .journey-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.journey-toolbar input[type="search"], .journey-toolbar select { padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
+.journey-toolbar input[type="search"] { flex: 1 1 220px; max-width: 340px; }
+.journey-toolbar select { max-width: 320px; }
+.journey-check { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.journey-error { color: color-mix(in srgb, #a2212a var(--ink-keep), #e5e7eb); font-weight: 700; }
+.journey-note { padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, #fff4d4 var(--tint-keep), var(--surface)); color: color-mix(in srgb, #7a5800 var(--ink-keep), #e5e7eb); }
+.journey-chip { padding: 5px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.journey-chip.is-active { background: var(--surface-muted); border-color: currentColor; font-weight: 700; }
+.journey-scroll { overflow: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.journey-scroll .data-table.journey-table { width: 100%; margin: 0; border-collapse: collapse; border-spacing: 0; }
+.journey-scroll .data-table.journey-table th, .journey-scroll .data-table.journey-table td { padding: 8px 12px; border-bottom: 1px solid var(--border); overflow-wrap: normal; word-break: normal; vertical-align: middle; }
+.journey-table small { display: block; color: var(--text-muted); font-size: 12px; }
+.journey-table .journey-col-check { width: 40px; }
+.journey-tag { display: inline-block; margin: 1px 6px 1px 0; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+.journey-tag.is-danger { background: color-mix(in srgb, #fde5e7 var(--tint-keep), var(--surface)); color: color-mix(in srgb, #9f1f2a var(--ink-keep), #e5e7eb); }
+.journey-tag.is-warning { background: color-mix(in srgb, #fff4d4 var(--tint-keep), var(--surface)); color: color-mix(in srgb, #7a5800 var(--ink-keep), #e5e7eb); }
+.journey-tag.is-ok { background: color-mix(in srgb, #e3f6ec var(--tint-keep), var(--surface)); color: color-mix(in srgb, #11704a var(--ink-keep), #e5e7eb); }
+.journey-tag.is-muted { background: var(--surface-muted); color: var(--text-muted); }
+.journey-modal { display: grid; gap: 12px; width: min(100%, 940px); max-height: 92vh; overflow: auto; padding: 20px 24px; }
+.journey-modal .modal-header { padding: 0; }
+.journey-modal .muted { margin: 0; }
+.journey-form-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; align-items: end; gap: 12px; }
+.journey-modal input[type="time"] { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; }
+.journey-preview { max-height: 42vh; }
+@media (max-width: 720px) { .journey-form-row { grid-template-columns: 1fr; } }
+.journey-link-name { margin-right: 8px; font-weight: 600; }

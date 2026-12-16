@@ -132,12 +132,13 @@ const emptyGroupUnitSelection: EmployeeGroupUnitSelection = {
   teamUnitId: "",
 };
 
+// Escala da Macro a partir de 16/12/2026 (42h, comunicado do RH).
 const scheduleTemplate: WorkScheduleDay[] = [
-  { day: "Segunda", enabled: true, start: "07:00", breakStart: "12:00", breakEnd: "13:00", end: "17:00" },
-  { day: "Terça", enabled: true, start: "07:00", breakStart: "12:00", breakEnd: "13:00", end: "17:00" },
-  { day: "Quarta", enabled: true, start: "07:00", breakStart: "12:00", breakEnd: "13:00", end: "17:00" },
-  { day: "Quinta", enabled: true, start: "07:00", breakStart: "12:00", breakEnd: "13:00", end: "17:00" },
-  { day: "Sexta", enabled: true, start: "07:00", breakStart: "12:00", breakEnd: "13:00", end: "17:00" },
+  { day: "Segunda", enabled: true, start: "07:15", breakStart: "12:00", breakEnd: "13:00", end: "16:49" },
+  { day: "Terça", enabled: true, start: "07:15", breakStart: "12:00", breakEnd: "13:00", end: "16:49" },
+  { day: "Quarta", enabled: true, start: "07:15", breakStart: "12:00", breakEnd: "13:00", end: "16:49" },
+  { day: "Quinta", enabled: true, start: "07:15", breakStart: "12:00", breakEnd: "13:00", end: "16:49" },
+  { day: "Sexta", enabled: true, start: "07:16", breakStart: "12:00", breakEnd: "13:00", end: "16:00" },
   { day: "Sábado", enabled: false, start: "", breakStart: "", breakEnd: "", end: "" },
   { day: "Domingo", enabled: false, start: "", breakStart: "", breakEnd: "", end: "" },
 ];
@@ -339,9 +340,9 @@ const emptyEmployee: EmployeeWizardForm = {
   phone: "",
   role: "",
   position: "",
-  workSchedule: "Segunda a sexta, 07:00 às 17:00",
+  workSchedule: "Segunda a quinta, 07:15 às 16:49; sexta, 07:16 às 16:00",
   workScheduleDays: scheduleTemplate,
-  weeklyHours: 44,
+  weeklyHours: 42,
   salary: 0,
   admissionDate: todayISO(),
   status: "active",

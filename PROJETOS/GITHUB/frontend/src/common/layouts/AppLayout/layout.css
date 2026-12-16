@@ -40,10 +40,17 @@
   display: none;
 }
 
+/* Rola dentro do menu quando os itens passam da altura da tela. */
 .sidebar-nav {
   display: grid;
+  flex: 1 1 auto;
+  align-content: start;
   gap: 8px;
+  min-height: 0;
   margin-top: 18px;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff66 transparent;
 }
 
 .sidebar-nav-group {
@@ -89,21 +96,22 @@
 }
 
 .sidebar-nav .sidebar-submenu {
-  max-height: 0;
-  overflow: hidden;
+  display: grid;
+  grid-template-rows: 0fr;
   opacity: 0;
   transform: translateY(-6px);
-  transition: max-height 0.28s ease, opacity 0.2s ease, transform 0.28s ease, margin 0.2s ease;
+  transition: grid-template-rows 0.28s ease, opacity 0.2s ease, transform 0.28s ease, margin 0.2s ease;
 }
 
 .sidebar-nav .sidebar-submenu.is-open {
-  /* Cabe os 7 itens de Funcionários (a animação usa max-height). */
-  max-height: 420px;
+  /* Altura do conteúdo, qualquer que seja o número de itens. */
+  grid-template-rows: 1fr;
   opacity: 1;
   transform: translateY(0);
 }
 
 .sidebar-nav .sidebar-submenu-inner {
+  min-height: 0;
   overflow: hidden;
 }
 
@@ -119,8 +127,9 @@
 }
 
 .sidebar-nav .sidebar-submenu .sidebar-subpage {
+  min-height: 36px;
   margin-left: 24px;
-  padding: 10px 12px;
+  padding: 6px 12px;
 }
 
 .nav-count {
@@ -140,6 +149,7 @@
   display: grid;
   gap: 14px;
   margin-top: auto;
+  padding-top: 14px;
 }
 
 .system-toggle {

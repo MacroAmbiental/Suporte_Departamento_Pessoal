@@ -23,6 +23,7 @@ const screenSlugs: Record<AppScreen, string> = {
   employeeProcesses: "processos-funcionario",
   dismissed: "demitidos",
   salaryTable: "tabela-salarial",
+  workJourney: "jornada",
 };
 
 function base64UrlEncode(value: string) {
@@ -63,6 +64,7 @@ export const employeeTabOf: Partial<Record<AppScreen, string>> = {
   employeeProcesses: "processos",
   dismissed: "demitidos",
   salaryTable: "tabela-salarial",
+  workJourney: "jornada",
 };
 
 export function screenHref(screen: AppScreen) {
