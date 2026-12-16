@@ -120,8 +120,9 @@ export default function AfastadosPage() {
 
   async function saveEmployeePeriods(employee: Employee, periods: LeavePeriod[]) {
     const registrationData = { ...(employee.registrationData || {}) };
-    if (periods.length) registrationData[LEAVE_PERIODS_FIELD] = JSON.stringify(periods);
-    else delete registrationData[LEAVE_PERIODS_FIELD];
+    // Lista vazia grava "[]": o banco salva mesclando (merge), então tirar o campo
+    // daqui não apagava o último período — ele voltava na tela (16/12/2026).
+    registrationData[LEAVE_PERIODS_FIELD] = JSON.stringify(periods);
     await data.upsertEmployee({ ...employee, registrationData, updatedAt: new Date().toISOString() });
   }
 
