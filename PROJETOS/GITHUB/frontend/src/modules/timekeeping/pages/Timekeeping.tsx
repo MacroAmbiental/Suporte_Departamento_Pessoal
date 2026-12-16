@@ -8322,7 +8322,10 @@ export default function Timekeeping() {
           initialEnd={periodInitialEnd}
           columns={reportColumnsForSelection().map((column) => {
             const kind = reportColumnKind(column);
-            return { key: column.key, label: column.label, numeric: kind === "metric" || kind === "time" };
+            // horários de entrada/saída e % HE não somam
+            const total = ["normais", "faltas", "extras", "carga", "ajuste", "abono"].includes(column.key) ? "hours" as const
+              : column.type === "number" && column.key !== "overtimePercent" ? "number" as const : undefined;
+            return { key: column.key, label: column.label, numeric: kind === "metric" || kind === "time", total };
           })}
           columnOptions={reportColumnOptions}
           selectedColumnKeys={selectedReportColumnKeys}

@@ -6,7 +6,7 @@ import "./timekeepingPeriod.css";
 // no mesmo formato do Excel exportado (uma linha por funcionário em cada dia,
 // coluna Data na frente). Só leitura; edição continua na aba Dia.
 
-export type PeriodColumn = { key: string; label: string; numeric?: boolean };
+export type PeriodColumn = { key: string; label: string; numeric?: boolean; total?: "hours" | "number" };
 export type PeriodRow = {
   key: string;
   date: string;
@@ -42,6 +42,23 @@ function daysBetween(start: string, end: string) {
 function showDate(date: string) {
   const day = new Date(`${date}T12:00:00`).getDay();
   return `${date.slice(8, 10)}/${date.slice(5, 7)} ${weekday[day]}`;
+}
+// "07:30" → 450; aceita sinal e mais de 24 h; vazio ou texto = não soma
+function hoursToMinutes(value: string | number | undefined) {
+  const match = /^\s*([-−+]?)(\d+):([0-5]\d)/.exec(String(value ?? ""));
+  if (!match) return 0;
+  const minutes = Number(match[2]) * 60 + Number(match[3]);
+  return match[1] === "-" || match[1] === "−" ? -minutes : minutes;
+}
+function minutesToHours(total: number) {
+  const abs = Math.abs(total);
+  return `${total < 0 ? "-" : ""}${Math.floor(abs / 60).toLocaleString("pt-BR").padStart(2, "0")}:${String(abs % 60).padStart(2, "0")}`;
+}
+function toNumber(value: string | number | undefined) {
+  if (typeof value === "number") return Number.isFinite(value) ? value : 0;
+  const text = String(value ?? "").trim();
+  const parsed = Number(text.includes(",") ? text.replace(/\./g, "").replace(",", ".") : text);
+  return Number.isFinite(parsed) ? parsed : 0;
 }
 const normalize = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
@@ -95,6 +112,16 @@ export default function TimekeepingPeriodView({
   const currentPage = Math.min(page, totalPages);
   const visible = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const peopleCount = useMemo(() => new Set(filtered.map((row) => row.employeeName)).size, [filtered]);
+
+  // Totais de tudo o que está filtrado (todas as páginas), não só das linhas visíveis.
+  const totals = useMemo(() => {
+    const result: Record<string, string> = {};
+    columns.forEach((column) => {
+      if (column.total === "hours") result[column.key] = minutesToHours(filtered.reduce((sum, row) => sum + hoursToMinutes(row.cells[column.key]), 0));
+      if (column.total === "number") result[column.key] = filtered.reduce((sum, row) => sum + toNumber(row.cells[column.key]), 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+    });
+    return result;
+  }, [columns, filtered]);
 
   function toggleStatus(value: string) {
     setPage(1);
@@ -185,6 +212,14 @@ export default function TimekeepingPeriodView({
               })}
               {!visible.length ? <tr><td colSpan={columns.length + 1} className="tk-period-empty">Nenhuma linha para este período e filtros.</td></tr> : null}
             </tbody>
+            {filtered.length && Object.keys(totals).length ? (
+              <tfoot>
+                <tr title="Soma de todas as linhas do período com os filtros aplicados (todas as páginas)">
+                  <td className="is-date">TOTAL</td>
+                  {columns.map((column) => <td key={column.key} className={column.numeric || column.total ? "is-number" : undefined}>{totals[column.key] ?? ""}</td>)}
+                </tr>
+              </tfoot>
+            ) : null}
           </table>
         </div>
       ) : null}

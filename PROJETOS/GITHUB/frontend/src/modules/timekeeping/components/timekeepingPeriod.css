@@ -34,6 +34,8 @@
 .tk-period-table .is-number { text-align: right; font-variant-numeric: tabular-nums; }
 .tk-period-table tr.is-new-day td { border-top: 2px solid color-mix(in srgb, #9fc7e8 var(--tint-line), var(--border)); }
 .tk-period-table tbody tr:hover td { background: var(--surface-muted); }
+.tk-period-table tfoot td { position: sticky; bottom: 0; z-index: 2; padding: 9px 10px; font-weight: 700; background: var(--surface-muted); border-top: 2px solid var(--border); border-bottom: 0; }
+.tk-period-table tfoot td.is-date { z-index: 3; background: var(--surface-muted); }
 .tk-period-status { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; }
 .tk-period-empty { padding: 28px 10px !important; text-align: center; color: var(--text-muted) !important; }
 .tk-period-pages { display: flex; align-items: center; justify-content: flex-end; gap: 10px; font-size: 13px; color: var(--text-muted); }
