@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Columns3, FileSpreadsheet, RefreshCw, Search } from "lucide-react";
+import { hoursToMinutes, minutesToHours, parseNumber, type TotalKind } from "@/modules/timekeeping/utils/periodTotals";
 import "./timekeepingPeriod.css";
 
 // Aba "Por período" do Controle de ponto (15/12/2026): os funcionários dia a dia,
 // no mesmo formato do Excel exportado (uma linha por funcionário em cada dia,
 // coluna Data na frente). Só leitura; edição continua na aba Dia.
 
-export type PeriodColumn = { key: string; label: string; numeric?: boolean; total?: "hours" | "number" };
+export type PeriodColumn = { key: string; label: string; numeric?: boolean; total?: TotalKind };
 export type PeriodRow = {
   key: string;
   date: string;
@@ -42,23 +43,6 @@ function daysBetween(start: string, end: string) {
 function showDate(date: string) {
   const day = new Date(`${date}T12:00:00`).getDay();
   return `${date.slice(8, 10)}/${date.slice(5, 7)} ${weekday[day]}`;
-}
-// "07:30" → 450; aceita sinal e mais de 24 h; vazio ou texto = não soma
-function hoursToMinutes(value: string | number | undefined) {
-  const match = /^\s*([-−+]?)(\d+):([0-5]\d)/.exec(String(value ?? ""));
-  if (!match) return 0;
-  const minutes = Number(match[2]) * 60 + Number(match[3]);
-  return match[1] === "-" || match[1] === "−" ? -minutes : minutes;
-}
-function minutesToHours(total: number) {
-  const abs = Math.abs(total);
-  return `${total < 0 ? "-" : ""}${Math.floor(abs / 60).toLocaleString("pt-BR").padStart(2, "0")}:${String(abs % 60).padStart(2, "0")}`;
-}
-function toNumber(value: string | number | undefined) {
-  if (typeof value === "number") return Number.isFinite(value) ? value : 0;
-  const text = String(value ?? "").trim();
-  const parsed = Number(text.includes(",") ? text.replace(/\./g, "").replace(",", ".") : text);
-  return Number.isFinite(parsed) ? parsed : 0;
 }
 const normalize = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
@@ -117,8 +101,8 @@ export default function TimekeepingPeriodView({
   const totals = useMemo(() => {
     const result: Record<string, string> = {};
     columns.forEach((column) => {
-      if (column.total === "hours") result[column.key] = minutesToHours(filtered.reduce((sum, row) => sum + hoursToMinutes(row.cells[column.key]), 0));
-      if (column.total === "number") result[column.key] = filtered.reduce((sum, row) => sum + toNumber(row.cells[column.key]), 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+      if (column.total === "hours") result[column.key] = minutesToHours(filtered.reduce((sum, row) => sum + (hoursToMinutes(row.cells[column.key]) ?? 0), 0));
+      if (column.total === "number") result[column.key] = filtered.reduce((sum, row) => sum + (parseNumber(row.cells[column.key]) ?? 0), 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
     });
     return result;
   }, [columns, filtered]);

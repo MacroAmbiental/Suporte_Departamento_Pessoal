@@ -83,6 +83,7 @@ import type { DeleteImpact } from "@/common/components/DeleteImpactModal";
 import { buildDomainDeletionImpact } from "@/common/utils/deletionImpact";
 import MultiSelect from "../../../common/components/MultiSelect";
 import TimekeepingPagination from "@/modules/timekeeping/components/TimekeepingPagination";
+import { columnTotalKind, hoursToMinutes, parseNumber, type TotalKind } from "@/modules/timekeeping/utils/periodTotals";
 import TimekeepingPeriodView, { type PeriodRow } from "@/modules/timekeeping/components/TimekeepingPeriodView";
 import type {
   AttendanceStatus,
@@ -5547,6 +5548,7 @@ export default function Timekeeping() {
         date: string,
       ) => string | number;
       kind?: "date" | "name" | "team" | "time" | "metric" | "status" | "text";
+      total?: TotalKind;
     };
 
     const reportColumns: PontoDiarioColumn[] = selectedColumns.map((column) => ({
@@ -5556,6 +5558,7 @@ export default function Timekeeping() {
       value: (employee, record, _date) =>
         reportCellValue(employee, record, column),
       kind: reportColumnKind(column),
+      total: columnTotalKind(column),
     }));
 
     // Todos os dias ficam numa tabela só; a coluna Data identifica o dia de cada linha.
@@ -5667,6 +5670,25 @@ export default function Timekeeping() {
       };
     }
 
+    const totalStyle = {
+      font: { bold: true, sz: 10, name: "Arial", color: { rgb: deepBlue } },
+      alignment: { horizontal: "center", vertical: "center" },
+      fill: { patternType: "solid", fgColor: { rgb: "E3EBF7" } },
+      border: {
+        top: { style: "medium", color: { rgb: deepBlue } },
+        bottom: { style: "thin", color: { rgb: lightBorder } },
+      },
+    };
+
+    // Hora em fração de dia (formato do Excel), para a planilha conseguir somar.
+    // Negativo fica como texto: o Excel mostraria ####.
+    function totalCellNumber(value: string | number, total?: TotalKind) {
+      if (total === "number") return parseNumber(value);
+      if (total !== "hours") return null;
+      const minutes = hoursToMinutes(value);
+      return minutes === null || minutes < 0 ? null : minutes / 1440;
+    }
+
     const footerCenterStyle = {
       font: { sz: 9, name: "Arial", color: { rgb: "3F5F8A" }, bold: true },
       alignment: { horizontal: "center", vertical: "center" },
@@ -5735,6 +5757,24 @@ export default function Timekeeping() {
         (worksheet[address] as XLSXTypes.CellObject & { s?: object }).s = style;
     }
 
+    function setTotalCell(
+      worksheet: XLSXTypes.WorkSheet,
+      row: number,
+      col: number,
+      value: number,
+      total: TotalKind,
+      style: object,
+      formula?: string,
+    ) {
+      worksheet[XLSX.utils.encode_cell({ r: row, c: col })] = {
+        t: "n",
+        v: value,
+        z: total === "hours" ? "[hh]:mm" : "General",
+        ...(formula ? { f: formula } : {}),
+        s: style,
+      } as XLSXTypes.CellObject;
+    }
+
     function buildReportWorksheet() {
       const worksheet: XLSXTypes.WorkSheet = {};
       const rowsByDate = dates.map((date) => ({
@@ -5744,7 +5784,10 @@ export default function Timekeeping() {
       const totalRows = rowsByDate.reduce((sum, group) => sum + group.employees.length, 0);
       const headerRow = 5;
       const firstDataRow = 6;
-      const footerRow = firstDataRow + totalRows + 1;
+      // Linha em branco antes do TOTAL: o filtro e a classificação do Excel não o pegam.
+      const totalRow = firstDataRow + totalRows + 1;
+      const footerRow = totalRow + 2;
+      const columnSums = reportColumns.map(() => 0);
 
       worksheet["!cols"] = columnWidths.map((wch) => ({ wch }));
       worksheet["!rows"] = [];
@@ -5820,10 +5863,32 @@ export default function Timekeeping() {
                 : column.kind === "status"
                   ? buildStatusStyle(condition, rowFill)
                   : buildBodyStyle("center", rowFill);
-            setCell(worksheet, row, columnIndex + dateColumnOffset, value, style);
+            const numeric = totalCellNumber(value, column.total);
+            if (column.total && numeric !== null) {
+              columnSums[columnIndex] += numeric;
+              setTotalCell(worksheet, row, columnIndex + dateColumnOffset, numeric, column.total, style);
+            } else {
+              setCell(worksheet, row, columnIndex + dateColumnOffset, value, style);
+            }
           });
           row += 1;
         });
+      });
+
+      // SUBTOTAL(109): soma só as linhas visíveis, acompanhando o filtro da planilha.
+      worksheet["!rows"]![totalRow] = { hpt: 19 };
+      setCell(worksheet, totalRow, 0, "TOTAL", totalStyle);
+      reportColumns.forEach((column, columnIndex) => {
+        const col = columnIndex + dateColumnOffset;
+        if (!column.total) {
+          setCell(worksheet, totalRow, col, "", totalStyle);
+          return;
+        }
+        const range = XLSX.utils.encode_range({
+          s: { r: firstDataRow, c: col },
+          e: { r: firstDataRow + totalRows - 1, c: col },
+        });
+        setTotalCell(worksheet, totalRow, col, columnSums[columnIndex], column.total, totalStyle, `SUBTOTAL(109,${range})`);
       });
 
       paintMerge(
@@ -8322,10 +8387,7 @@ export default function Timekeeping() {
           initialEnd={periodInitialEnd}
           columns={reportColumnsForSelection().map((column) => {
             const kind = reportColumnKind(column);
-            // horários de entrada/saída e % HE não somam
-            const total = ["normais", "faltas", "extras", "carga", "ajuste", "abono"].includes(column.key) ? "hours" as const
-              : column.type === "number" && column.key !== "overtimePercent" ? "number" as const : undefined;
-            return { key: column.key, label: column.label, numeric: kind === "metric" || kind === "time", total };
+            return { key: column.key, label: column.label, numeric: kind === "metric" || kind === "time", total: columnTotalKind(column) };
           })}
           columnOptions={reportColumnOptions}
           selectedColumnKeys={selectedReportColumnKeys}
