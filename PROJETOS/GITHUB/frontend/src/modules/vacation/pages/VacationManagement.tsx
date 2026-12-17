@@ -676,7 +676,7 @@ function VacationEditorModal({
           return {
             period: p,
             count,
-            right: { days: p.report.daysTaken + p.report.daysRemaining, lost: false },
+            right: { days: p.report.daysTaken + p.report.daysRemaining, lost: p.report.daysTaken + p.report.daysRemaining === 0 },
             periodVacations,
             gozados: p.report.daysTaken + after.reduce((s, v) => s + (v.days || 0), 0),
             vendidos: after.reduce((s, v) => s + (v.daysSold || 0), 0),
@@ -706,6 +706,11 @@ function VacationEditorModal({
   const alocadosOutros = gozadosOutros + vendidosOutros;
   const restante = rightDays - alocadosOutros - days - soldDays;
   const maxVenda = Math.floor(rightDays / 3);
+  // Férias antecipadas: período em curso pode ser lançado, com aviso (e lembrando o saldo mais antigo, se houver).
+  const advancePeriod = selectedPeriodRow && !selectedPeriodRow.period.complete ? selectedPeriodRow.period : null;
+  const olderPending = advancePeriod
+    ? periodRows.filter((r) => r.period.complete && !r.right.lost && r.pendentes > 0 && r.period.year >= ruleYear).pop()
+    : undefined;
 
   function printEmployee() {
     const rowsHtml = periodRows
@@ -773,13 +778,6 @@ function VacationEditorModal({
       }
       if (soldStart && soldStart < ruleAdmission) {
         setError("O período vendido não pode ser anterior à data de admissão.");
-        return;
-      }
-    }
-    if (!editingId) {
-      const p = periods.find((x) => x.year === Number(acqYear));
-      if (p && !p.complete) {
-        setError("Este período aquisitivo ainda não venceu (menos de 1 ano). Só é possível lançar férias de períodos vencidos.");
         return;
       }
     }
@@ -980,6 +978,13 @@ function VacationEditorModal({
               </div>
             )}
 
+            {advancePeriod ? (
+              <div data-testid="vacation-advance-note" style={{ fontSize: 12, color: "color-mix(in srgb, #b45309 var(--ink-keep), #e5e7eb)", background: "color-mix(in srgb, #fffbeb var(--tint-keep), var(--surface))", border: "1px solid color-mix(in srgb, #fde68a var(--tint-line), var(--surface))", borderRadius: 8, padding: "6px 10px", marginBottom: 10 }}>
+                Férias antecipadas: este período aquisitivo só se completa em {formatDate(advancePeriod.endISO)}.
+                {olderPending ? ` Ainda há ${olderPending.pendentes} dias pendentes do período ${formatDate(olderPending.period.startISO)} a ${formatDate(olderPending.period.endISO)}.` : ""}
+              </div>
+            ) : null}
+
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
               <label style={{ fontSize: 13, color: "var(--text-muted)" }}>
                 Início das férias
@@ -1127,9 +1132,7 @@ function VacationEditorModal({
                         {loadingAbsences ? "…" : right.lost ? "—" : pendentes}
                       </td>
                       <td style={{ padding: "8px 10px", textAlign: "right", whiteSpace: "nowrap" }}>
-                        {!period.complete ? (
-                          <span style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600 }}>Não vencido</span>
-                        ) : right.lost ? (
+                        {right.lost ? (
                           <span style={{ fontSize: 11, color: "color-mix(in srgb, #b91c1c var(--ink-keep), #e5e7eb)", fontWeight: 700 }}>Direito perdido</span>
                         ) : pendentes > 0 && ruleYear && period.year < ruleYear ? (
                           <span className="vacation-admission-blocked" title={`Período anterior à admissão (${formatDate(ruleAdmission)}). Confira a admissão.`}>Conferir admissão</span>
@@ -1146,8 +1149,9 @@ function VacationEditorModal({
                               </button>
                             ) : null}
                             <button
-                              className="btn btn-primary"
+                              className={period.complete ? "btn btn-primary" : "btn btn-secondary"}
                               style={{ padding: "4px 10px", fontSize: 12 }}
+                              title={period.complete ? undefined : "Período em curso: férias antecipadas"}
                               data-testid={`vacation-launch-${period.year}`}
                               onClick={() => launchForPeriod(period.year)}
                             >

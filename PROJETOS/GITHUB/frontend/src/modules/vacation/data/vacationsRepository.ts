@@ -187,6 +187,18 @@ function periodLoss(intervals: DateInterval[], startISO: string, endISO: string,
   return null;
 }
 
+// Período que ainda corria na data base: o relatório traz os dias proporcionais (8/12 = 20 dias).
+// Vale o direito do período inteiro, com as faltas do relatório mais as do ponto depois da data base.
+function reportDaysRemaining(
+  item: VacationBaseline["periods"][number],
+  baseDateISO: string,
+  leave?: VacationLeaveData,
+): number {
+  if (item.endISO < baseDateISO) return item.daysRemaining;
+  const later = (leave?.absenceDates || []).filter((date) => date >= baseDateISO && date >= item.startISO && date <= item.endISO).length;
+  return Math.max(0, cltRightForAbsences((item.absences || 0) + later).days - item.daysTaken);
+}
+
 export function buildAcquisitionPeriods(
   admissionDate: string | undefined,
   todayISO: string,
@@ -205,7 +217,7 @@ export function buildAcquisitionPeriods(
         endISO: item.endISO,
         limitISO: item.limitISO,
         complete: item.endISO < todayISO,
-        report: { baseDateISO: baseline.baseDateISO, daysTaken: item.daysTaken, daysRemaining: item.daysRemaining },
+        report: { baseDateISO: baseline.baseDateISO, daysTaken: item.daysTaken, daysRemaining: reportDaysRemaining(item, baseline.baseDateISO, leave) },
       }));
     const nextStart = addToISO(fromReport[fromReport.length - 1].endISO, { days: 1 });
     const after = buildAcquisitionPeriods(nextStart, todayISO, leave)
