@@ -258,6 +258,23 @@ export function buildAcquisitionPeriods(
   return periods.reverse();
 }
 
+// Período seguinte ao mais recente, ainda não iniciado: para adiantar férias de quem já usou todo o saldo.
+export function nextAcquisitionPeriod(periods: AcquisitionPeriod[], todayISO: string): AcquisitionPeriod | null {
+  const latest = periods[0];
+  if (!latest || latest.lost) return null;
+  const startISO = addToISO(latest.endISO, { days: 1 });
+  if (startISO <= todayISO) return null;
+  const endISO = addToISO(addToISO(startISO, { years: 1 }), { days: -1 });
+  return {
+    index: latest.index + 1,
+    year: Number(startISO.slice(0, 4)),
+    startISO,
+    endISO,
+    limitISO: addToISO(endISO, { months: VACATION_LIMIT_MONTHS }),
+    complete: false,
+  };
+}
+
 export interface CltRight {
   days: number;
   lost: boolean;

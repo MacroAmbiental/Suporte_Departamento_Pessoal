@@ -9,6 +9,7 @@ import type { Employee } from "@/types/domain";
 import { escapeHtml, formatDate, formatDateHtml, todayISO } from "@/utils/format";
 import {
   buildAcquisitionPeriods,
+  nextAcquisitionPeriod,
   bucketMeta,
   cltRightForAbsences,
   deleteVacation,
@@ -663,8 +664,8 @@ function VacationEditorModal({
   }, [employee.id, employee.admissionDate, today]);
 
   const periodRows = useMemo(
-    () =>
-      periods.map((p) => {
+    () => {
+      const toRow = (p: (typeof periods)[number]) => {
         // Faltas do ponto + dias de suspensão do cadastro (art. 130); período perdido pelo art. 133 fica sem direito.
         const allAbsences = new Set([...absences, ...(leave?.absenceDates || [])]);
         const count = Array.from(allAbsences).filter((d) => d >= p.startISO && d <= p.endISO).length;
@@ -688,8 +689,15 @@ function VacationEditorModal({
         const vendidos = periodVacations.reduce((s, v) => s + (v.daysSold || 0), 0);
         const pendentes = right.lost ? 0 : Math.max(0, right.days - gozados - vendidos);
         return { period: p, count, right, periodVacations, gozados, vendidos, pendentes };
-      }),
-    [periods, absences, leave, vacations],
+      };
+      const rows = periods.map(toRow);
+      // Saldo todo usado: libera o próximo período (ainda não iniciado) para adiantar férias.
+      const next = nextAcquisitionPeriod(periods, today);
+      if (!next) return rows;
+      const nextRow = toRow(next);
+      return nextRow.periodVacations.length > 0 || rows.every((r) => r.pendentes <= 0) ? [nextRow, ...rows] : rows;
+    },
+    [periods, absences, leave, vacations, today],
   );
 
   const selectedPeriodRow = periodRows.find((r) => r.period.year === Number(acqYear));
@@ -980,7 +988,7 @@ function VacationEditorModal({
 
             {advancePeriod ? (
               <div data-testid="vacation-advance-note" style={{ fontSize: 12, color: "color-mix(in srgb, #b45309 var(--ink-keep), #e5e7eb)", background: "color-mix(in srgb, #fffbeb var(--tint-keep), var(--surface))", border: "1px solid color-mix(in srgb, #fde68a var(--tint-line), var(--surface))", borderRadius: 8, padding: "6px 10px", marginBottom: 10 }}>
-                Férias antecipadas: este período aquisitivo só se completa em {formatDate(advancePeriod.endISO)}.
+                Férias antecipadas: este período aquisitivo {advancePeriod.startISO > today ? `só começa em ${formatDate(advancePeriod.startISO)} e se completa em` : "só se completa em"} {formatDate(advancePeriod.endISO)}.
                 {olderPending ? ` Ainda há ${olderPending.pendentes} dias pendentes do período ${formatDate(olderPending.period.startISO)} a ${formatDate(olderPending.period.endISO)}.` : ""}
               </div>
             ) : null}
@@ -1114,7 +1122,7 @@ function VacationEditorModal({
                       <td style={{ padding: "8px 10px" }}>
                         {formatDate(period.startISO)} a {formatDate(period.endISO)}
                         {!period.complete ? (
-                          <span style={{ marginLeft: 6, fontSize: 10, color: "color-mix(in srgb, #0891b2 var(--ink-keep), #e5e7eb)", fontWeight: 700 }}>(em curso)</span>
+                          <span style={{ marginLeft: 6, fontSize: 10, color: "color-mix(in srgb, #0891b2 var(--ink-keep), #e5e7eb)", fontWeight: 700 }}>{period.startISO > today ? "(a iniciar)" : "(em curso)"}</span>
                         ) : null}
                       </td>
                       <td style={{ padding: "8px 10px" }}>{period.limitISO ? formatDate(period.limitISO) : "—"}</td>
@@ -1151,7 +1159,7 @@ function VacationEditorModal({
                             <button
                               className={period.complete ? "btn btn-primary" : "btn btn-secondary"}
                               style={{ padding: "4px 10px", fontSize: 12 }}
-                              title={period.complete ? undefined : "Período em curso: férias antecipadas"}
+                              title={period.complete ? undefined : "Período ainda não completo: férias antecipadas"}
                               data-testid={`vacation-launch-${period.year}`}
                               onClick={() => launchForPeriod(period.year)}
                             >
