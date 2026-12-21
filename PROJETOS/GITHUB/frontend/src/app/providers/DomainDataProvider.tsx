@@ -35,7 +35,7 @@ import { collectionsForScreen, realtimeCollectionsForScreen } from "@/core/fires
 import { clearHrSessions } from "@/modules/hrControl/utils/hrSessionCache";
 import { clearHrPointMemory } from "@/modules/hrControl/utils/hrPointCache";
 import { changeAction, changedFieldNames, entityDisplayName, writeAuditLog } from "@/modules/monitoring/data/auditLogRepository";
-import { deleteTimeRecordTree, saveTimeRecordsTree, timeRecordDocumentId } from "@/modules/timekeeping/data/timeRecordsRepository";
+import { deleteEmployeeTimeRecords, deleteTimeRecordTree, saveTimeRecordsTree, timeRecordDocumentId } from "@/modules/timekeeping/data/timeRecordsRepository";
 import { screenFromPathname } from "@/core/routing/currentScreen";
 import type {
   AccessKey,
@@ -311,6 +311,20 @@ async function loadByFieldIn<T extends Entity>(
   }
 
   return uniqueEntities(results);
+}
+
+// Ponto do funcionário excluído sai junto (TI, 2026-12-21): sem isso o ponto ficava sem dono e o Medições criava
+// outro colaborador com as faltas dele. Do mais cedo entre admissão e criação do cadastro até hoje.
+const TIME_RECORDS_FIRST_DATE = "2026-07-01";
+async function deleteTimeRecordsOfEmployees(employees: Array<{ id: string; admissionDate?: string; createdAt?: string }>) {
+  const today = new Date().toISOString().slice(0, 10);
+  for (const employee of employees) {
+    const candidates = [employee.admissionDate, employee.createdAt]
+      .map((value) => String(value || "").slice(0, 10))
+      .filter((value) => /^\d{4}-\d{2}-\d{2}$/.test(value));
+    const start = candidates.length ? candidates.sort()[0] : TIME_RECORDS_FIRST_DATE;
+    await deleteEmployeeTimeRecords(employee.id, start < TIME_RECORDS_FIRST_DATE ? TIME_RECORDS_FIRST_DATE : start, today);
+  }
 }
 
 async function loadEmployeeDeletionSnapshot(employeeIds: string[]): Promise<DomainSnapshot> {
@@ -1377,6 +1391,7 @@ export function DomainDataProvider({ children }: { children: ReactNode }) {
       employees: [employeeId],
     });
     if (removed) {
+      await deleteTimeRecordsOfEmployees(snapshot.employees.filter((employee) => employee.id === employeeId));
       const dismissed = data.dismissedEmployees.find((employee) => employee.id === employeeId);
       if (dismissed) {
         setData((current) => ({
@@ -1424,13 +1439,15 @@ export function DomainDataProvider({ children }: { children: ReactNode }) {
     const subsectorIds = snapshot.subsectors.filter((item) => item.departmentId === departmentId).map((item) => item.id);
     const employeeIds = snapshot.employees.filter((item) => item.departmentId === departmentId).map((item) => item.id);
 
-    return deleteMany({
+    const removed = await deleteMany({
       ...collectEmployeeLinkedIds(employeeIds, snapshot),
       departments: [departmentId],
       sectors: sectorIds,
       subsectors: subsectorIds,
       employees: employeeIds,
     });
+    if (removed) await deleteTimeRecordsOfEmployees(snapshot.employees.filter((employee) => employeeIds.includes(employee.id)));
+    return removed;
   }, [collectEmployeeLinkedIds, deleteMany, ensureCollectionsLoaded]);
 
   const deleteSector = useCallback(async (sectorId: string) => {

@@ -771,6 +771,38 @@ export async function deleteTimeRecordTree(record: Pick<TimeRecord, "date" | "em
   ));
 }
 
+// Ponto do funcionário que está sendo excluído (TI, 2026-12-21): o cadastro duplicado do Mateus foi apagado e o
+// ponto dele ficou em timeRecords/{dia}/employeePoints; o Medições leu esse ponto e criou outro colaborador com
+// 4 faltas. Lê só o documento dele em cada dia do intervalo (sem índice de collectionGroup) e apaga o que existir.
+export async function deleteEmployeeTimeRecords(employeeId: string, startDate: string, endDate: string): Promise<number> {
+  const db = firestore;
+  if (!db || !employeeId || !startDate || !endDate || startDate > endDate) return 0;
+  const dates: string[] = [];
+  for (let day = new Date(`${startDate}T12:00:00Z`); day.toISOString().slice(0, 10) <= endDate; day.setUTCDate(day.getUTCDate() + 1)) {
+    dates.push(day.toISOString().slice(0, 10));
+  }
+  const now = new Date().toISOString();
+  let removed = 0;
+  for (let index = 0; index < dates.length; index += 31) {
+    const slice = dates.slice(index, index + 31);
+    const snapshots = await Promise.all(slice.map((date) => getDoc(
+      doc(db, TIME_RECORDS_COLLECTION, safeIdPart(date), EMPLOYEE_POINTS_SUBCOLLECTION, employeePointDocumentId({ employeeId })),
+    )));
+    const found = snapshots.map((snapshot, i) => ({ snapshot, date: slice[i] })).filter((item) => item.snapshot.exists());
+    if (!found.length) continue;
+    const batch = writeBatch(db);
+    found.forEach(({ snapshot, date }) => {
+      batch.delete(snapshot.ref);
+      // o dia muda de versão para as telas abertas recarregarem
+      batch.set(doc(db, TIME_RECORDS_COLLECTION, safeIdPart(date)), { updatedAt: now }, { merge: true });
+    });
+    await batch.commit();
+    found.forEach(({ snapshot, date }) => removeCachedTimeRecord(String(snapshot.data()?.id || snapshot.id), date));
+    removed += found.length;
+  }
+  return removed;
+}
+
 export async function saveTimeRecordDayManifest(date: string, manifest: Record<string, unknown>) {
   const db = firestore;
   if (!db || !date) return;
