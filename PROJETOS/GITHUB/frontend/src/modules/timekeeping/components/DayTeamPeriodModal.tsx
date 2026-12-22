@@ -109,7 +109,7 @@ export default function DayTeamPeriodModal({ onClose, employees, teams, employee
 
   return (
     <ModalPortal className="modal-backdrop" role="presentation">
-      <div className="modal-panel wizard-card" style={{ maxWidth: 820, width: "100%" }} data-testid="day-team-period-modal">
+      <div className="modal-panel wizard-card" style={{ width: "min(820px, 100%)" }} data-testid="day-team-period-modal">
         <div className="modal-header">
           <h2><CalendarRange size={18} /> Equipe do dia por período</h2>
           <button className="icon-button" type="button" disabled={busy} onClick={onClose} aria-label="Fechar">
