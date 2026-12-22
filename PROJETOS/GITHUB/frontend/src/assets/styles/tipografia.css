@@ -1,0 +1,53 @@
+/* FONTES DO PADRÃO VISUAL NOVO (21/12/2026), as mesmas do Suprimentos, RH,
+   Qualidade e Contratos. Duas famílias, hospedadas no próprio site
+   (@fontsource, sem Google):
+   - Outfit  → títulos e números de destaque;
+   - Manrope → todo o resto (texto, campos, tabelas, botões).
+
+   No DP só a FAMÍLIA muda. Os tamanhos e pesos continuam os que já estavam
+   no app.css, porque o DP roda com zoom de 75% (--app-density-scale em
+   layout.css) e cada tela já foi calibrada com ele. Importado em main.tsx
+   depois do app.css; os seletores levam ":root" na frente pra ganhar do CSS
+   dos módulos, que carrega depois. */
+
+:root {
+  --fonte-titulo: "Outfit Variable", "Outfit", system-ui, sans-serif;
+  --fonte-texto: "Manrope Variable", "Manrope", system-ui, "Segoe UI", sans-serif;
+  font-family: var(--fonte-texto);
+}
+
+/* Títulos de página, de painel e de janela */
+:root h1,
+:root h2,
+:root h3,
+:root .page-title,
+:root .panel-title {
+  font-family: var(--fonte-titulo);
+}
+
+/* Números de destaque dos cartões de cada tela. Só a família muda; tamanho
+   e peso continuam os da tela. ".numero-destaque" é pra número com estilo
+   escrito direto no componente (ex.: cartões de Férias). */
+:root .metric-value,
+:root .numero-destaque,
+:root .hr-metric-card strong,
+:root .hr-cid-pie-total,
+:root .notification-due-filter-card strong,
+:root .benefits-summary-grid strong,
+:root .group-detail-stat-card strong,
+:root .group-similarity-circle strong,
+:root .employee-process-card strong,
+:root .classification-indicators strong,
+:root .salary-adjust-stats strong,
+:root .diarist-card strong,
+:root .conf-card strong {
+  font-family: var(--fonte-titulo);
+  letter-spacing: -0.01em;
+}
+
+/* A Manrope tem a entrelinha "normal" maior que a da fonte antiga, e as
+   tabelas sem entrelinha própria (Férias, Benefícios, Afastados) cresciam
+   ~10% na altura. Com 1.2 as telas ficam com a mesma altura de antes. */
+:root body {
+  line-height: 1.2;
+}

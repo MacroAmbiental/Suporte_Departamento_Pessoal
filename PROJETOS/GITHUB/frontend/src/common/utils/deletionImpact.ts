@@ -34,7 +34,7 @@ export function buildDomainDeletionImpact(
       entityLabel,
       reasons: [
         "A empresa representa o CNPJ/vinculo legal usado nos funcionarios.",
-        "A estrutura organizacional pertence ao grupo e nao deve ser removida junto com a empresa.",
+        "A estrutura organizacional pertence ao grupo e não deve ser removida junto com a empresa.",
       ],
       links: [
         link("Funcionarios", employees),
@@ -46,10 +46,10 @@ export function buildDomainDeletionImpact(
       consequences: [
         "A exclusao sera bloqueada se ainda houver funcionarios vinculados a este CNPJ.",
         "Departamentos, setores, subsetores e equipes do grupo serao preservados.",
-        "Registros de ponto ja salvos nao serao apagados por esta exclusao.",
+        "Registros de ponto já salvos não serão apagados por esta exclusão.",
         "A empresa deixara de participar dos grupos empresariais atuais.",
       ],
-      note: "O historico do Controle de Ponto so deve ser alterado dentro do proprio modulo de ponto.",
+      note: "O histórico do Controle de Ponto só deve ser alterado dentro do próprio módulo de ponto.",
     };
   }
 
@@ -64,7 +64,7 @@ export function buildDomainDeletionImpact(
       reasons: ["O departamento ainda organiza setores, subsetores e funcionarios."],
       links: [link("Setores", sectors), link("Subsetores", subsectors), link("Funcionarios", employees), link("Documentos", documents)],
       consequences: ["Os setores e subsetores dependentes serao removidos.", "Funcionarios vinculados poderao ser excluidos com seus dados dependentes."],
-      note: "Realocar os funcionarios antes da exclusao preserva os cadastros e o historico.",
+      note: "Realocar os funcionários antes da exclusão preserva os cadastros e o histórico.",
     };
   }
 
@@ -91,7 +91,7 @@ export function buildDomainDeletionImpact(
       reasons: ["O subsetor ainda e usado para classificar funcionarios e documentos."],
       links: [link("Funcionarios", employees), link("Documentos", documents)],
       consequences: ["Funcionarios do subsetor poderao ser excluidos com seus dados dependentes."],
-      note: "Realocar os funcionarios evita perda de cadastro e historico.",
+      note: "Realocar os funcionários evita perda de cadastro e histórico.",
     };
   }
 
@@ -107,7 +107,7 @@ export function buildDomainDeletionImpact(
       links: [link("Funcionarios vinculados", employees), link("Registros de ponto que citam a equipe", pointRecords)],
       consequences: [
         "Os funcionarios permanecerao cadastrados, mas ficarao sem equipe definida.",
-        "Os registros historicos ja salvos continuarao com o nome da equipe registrado no dia.",
+        "Os registros históricos já salvos continuarão com o nome da equipe registrado no dia.",
       ],
     };
   }
@@ -128,7 +128,7 @@ export function buildDomainDeletionImpact(
       entityType: "funcionario",
       entityLabel,
       reasons: [
-        "O funcionario possui historico e vinculos usados por outros modulos.",
+        "O funcionário possui histórico e vínculos usados por outros módulos.",
         "Excluir o cadastro pode retirar documentos, beneficios e permissoes das consultas integradas.",
       ],
       links: [
@@ -137,11 +137,11 @@ export function buildDomainDeletionImpact(
         link("Vinculos em grupos", groupAssignments), link("Responsabilidades em grupos", leadership), link("Usuarios de acesso", users),
       ],
       consequences: [
-        "Os dados dependentes do funcionario serao removidos em cascata.",
+        "Os dados dependentes do funcionário serão removidos em cascata.",
         "O login associado e as permissoes correspondentes tambem poderao ser excluidos.",
-        "Registros de ponto ja salvos continuarao aparecendo no Controle de Ponto pelo historico gravado.",
+        "Registros de ponto já salvos continuarão aparecendo no Controle de Ponto pelo histórico gravado.",
       ],
-      note: "O historico do Controle de Ponto so deve ser alterado dentro do proprio modulo de ponto.",
+      note: "O histórico do Controle de Ponto só deve ser alterado dentro do próprio módulo de ponto.",
     };
   }
 
@@ -152,16 +152,16 @@ export function buildDomainDeletionImpact(
     return {
       entityType: "beneficio",
       entityLabel,
-      reasons: ["O beneficio possui estrutura propria e pode estar vinculado a funcionarios."],
+      reasons: ["O benefício possui estrutura própria e pode estar vinculado a funcionários."],
       links: [link("Planos", plans), link("Funcionarios vinculados", employeeBenefits), link("Campos personalizados", fields)],
-      consequences: ["Os planos, vinculos de funcionarios e campos personalizados serao excluidos.", "A tabela e as configuracoes armazenadas no beneficio deixarao de aparecer."],
+      consequences: ["Os planos, vínculos de funcionários e campos personalizados serão excluídos.", "A tabela e as configurações armazenadas no benefício deixarão de aparecer."],
     };
   }
 
   if (collection === "benefitPlans") {
     const employeeBenefits = data.employeeBenefits.filter((item) => item.planId === id).length;
     return {
-      entityType: "plano de beneficio",
+      entityType: "plano de benefício",
       entityLabel,
       reasons: ["O plano pode estar atribuido a funcionarios."],
       links: [link("Funcionarios vinculados", employeeBenefits)],
@@ -174,9 +174,9 @@ export function buildDomainDeletionImpact(
     return {
       entityType: "documento",
       entityLabel,
-      reasons: [alerts > 0 ? "O documento possui alertas ativos." : "O arquivo faz parte do historico documental do funcionario."],
+      reasons: [alerts > 0 ? "O documento possui alertas ativos." : "O arquivo faz parte do histórico documental do funcionário."],
       links: [link("Alertas ativos", alerts)],
-      consequences: ["O documento deixara de aparecer na pasta do funcionario.", alerts > 0 ? "Os alertas ativos serao concluidos e preservados no historico." : "Nenhum alerta ativo sera alterado."],
+      consequences: ["O documento deixará de aparecer na pasta do funcionário.", alerts > 0 ? "Os alertas ativos serão concluídos e preservados no histórico." : "Nenhum alerta ativo será alterado."],
     };
   }
 
@@ -189,7 +189,7 @@ export function buildDomainDeletionImpact(
       entityLabel,
       reasons: ["O perfil define permissoes que podem ser reutilizadas no cadastro de usuarios."],
       links: [link("Alvos configurados", targets), link("Telas com permissoes", screens)],
-      consequences: ["O perfil nao podera mais ser aplicado a novos usuarios.", "As permissoes ja gravadas diretamente nos usuarios permanecerao ate serem alteradas."],
+      consequences: ["O perfil não poderá mais ser aplicado a novos usuários.", "As permissões já gravadas diretamente nos usuários permanecerão até serem alteradas."],
     };
   }
 
@@ -200,7 +200,7 @@ export function buildDomainDeletionImpact(
     return {
       entityType: "coluna do ponto",
       entityLabel,
-      reasons: ["A coluna pode conter valores preenchidos em dias ja salvos."],
+      reasons: ["A coluna pode conter valores preenchidos em dias já salvos."],
       links: [link("Registros de ponto com valor nesta coluna", records)],
       consequences: ["A coluna deixara de aparecer na tabela.", "Os valores historicos associados a chave da coluna poderao permanecer no banco, mas ficarao ocultos na interface."],
     };
@@ -225,9 +225,9 @@ export function buildDomainDeletionImpact(
     return {
       entityType: "vinculo",
       entityLabel: `${employee?.name || entityLabel}${node ? ` -> ${node.nome}` : ""}`,
-      reasons: ["Este vinculo define o papel do funcionario na estrutura organizacional."],
-      links: [link("Funcionario afetado", employee ? 1 : 0), link("Item da estrutura", node ? 1 : 0)],
-      consequences: ["O funcionario deixara de exercer este papel na estrutura."],
+      reasons: ["Este vínculo define o papel do funcionário na estrutura organizacional."],
+      links: [link("Funcionário afetado", employee ? 1 : 0), link("Item da estrutura", node ? 1 : 0)],
+      consequences: ["O funcionário deixará de exercer este papel na estrutura."],
     };
   }
 
@@ -242,7 +242,7 @@ export function buildDomainDeletionImpact(
       entityLabel,
       reasons: ["O grupo unifica estruturas e responsabilidades de varias empresas."],
       links: [link("Empresas", companies), link("Unidades unificadas", units), link("Mapeamentos de estrutura", links), link("Funcionarios no grupo", assignments), link("Liderancas", leadership)],
-      consequences: ["A configuracao unificada do grupo sera removida.", "As empresas e funcionarios originais continuarao cadastrados individualmente."],
+      consequences: ["A configuração unificada do grupo será removida.", "As empresas e funcionários originais continuarão cadastrados individualmente."],
     };
   }
 
@@ -269,7 +269,7 @@ export function buildDomainDeletionImpact(
       entityLabel: `${employee?.name || entityLabel}${unit ? ` -> ${unit.name}` : ""}`,
       reasons: ["O vinculo define um responsavel na estrutura unificada do grupo."],
       links: [link("Funcionario", employee ? 1 : 0), link("Unidade do grupo", unit ? 1 : 0)],
-      consequences: ["O funcionario deixara de ser reconhecido como responsavel por esta unidade."],
+      consequences: ["O funcionário deixará de ser reconhecido como responsável por esta unidade."],
     };
   }
 
@@ -278,9 +278,9 @@ export function buildDomainDeletionImpact(
     return {
       entityType: "candidato",
       entityLabel: candidate?.fullName || entityLabel,
-      reasons: ["O registro faz parte do historico do banco de talentos."],
-      links: [link("Rascunho de funcionario associado", candidate?.employeeDraftId ? 1 : 0)],
-      consequences: ["A linha do candidato sera removida do banco de talentos.", "O rascunho de funcionario associado nao sera apagado automaticamente."],
+      reasons: ["O registro faz parte do histórico do banco de talentos."],
+      links: [link("Rascunho de funcionário associado", candidate?.employeeDraftId ? 1 : 0)],
+      consequences: ["A linha do candidato será removida do banco de talentos.", "O rascunho de funcionário associado não será apagado automaticamente."],
     };
   }
 
@@ -289,9 +289,9 @@ export function buildDomainDeletionImpact(
     return {
       entityType: "rascunho",
       entityLabel: draft?.payload?.name || entityLabel,
-      reasons: ["O rascunho contem informacoes ainda nao finalizadas do cadastro."],
-      links: [link("Funcionario ja associado", draft?.employeeId ? 1 : 0)],
-      consequences: ["As informacoes nao finalizadas deste rascunho serao perdidas."],
+      reasons: ["O rascunho contém informações ainda não finalizadas do cadastro."],
+      links: [link("Funcionário já associado", draft?.employeeId ? 1 : 0)],
+      consequences: ["As informações não finalizadas deste rascunho serão perdidas."],
     };
   }
 

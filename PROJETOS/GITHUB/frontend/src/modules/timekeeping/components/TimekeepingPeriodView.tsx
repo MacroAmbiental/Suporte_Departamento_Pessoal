@@ -164,7 +164,7 @@ export default function TimekeepingPeriodView({
       {error ? <p className="tk-period-message is-error">{error}</p> : null}
       {!rangeError && !error ? (
         <p className="tk-period-message">
-          {loading ? "Carregando o período…" : `${filtered.length} linha(s) · ${peopleCount} funcionário(s) · ${daysBetween(start, end)} dia(s). Os filtros de cima (empresa, setor, equipe…) também valem aqui.`}
+          {loading ? "Carregando o período…" : `${filtered.length} linha(s) · ${peopleCount} funcionário(s) · ${daysBetween(start, end)} dia(s). Os filtros de cima, como empresa, setor e equipe, também valem aqui.`}
         </p>
       ) : null}
 

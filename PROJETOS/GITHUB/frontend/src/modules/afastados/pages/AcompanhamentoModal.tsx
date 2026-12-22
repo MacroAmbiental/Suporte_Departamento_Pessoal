@@ -98,7 +98,7 @@ export default function AcompanhamentoModal({ employee, subtitle, summary, perso
 
   return (
     <div className="hr-card-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <section className="hr-card-modal abandonment-modal" role="dialog" aria-modal="true" aria-label={`Acompanhamento — ${employee.name}`}>
+      <section className="hr-card-modal abandonment-modal" role="dialog" aria-modal="true" aria-label={`Acompanhamento de ${employee.name}`}>
         <button className="hr-card-modal-close" type="button" aria-label="Fechar" onClick={onClose}><X size={20} /></button>
         <h2>Acompanhamento — {employee.name}</h2>
         <p className="abandonment-muted">{subtitle}</p>

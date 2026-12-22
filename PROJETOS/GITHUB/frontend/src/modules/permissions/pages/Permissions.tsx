@@ -740,7 +740,7 @@ export default function Permissions() {
                   <div>
                     <h2 className="panel-title"><ShieldCheck size={18} /> {draft.name || "Novo perfil"}</h2>
                     <p className="panel-subtitle">
-                      {editingProfile ? (editingProfile.active ? "Ativo" : "Inativo") : "Novo — ainda não salvo"}
+                      {editingProfile ? (editingProfile.active ? "Ativo" : "Inativo") : "Novo, ainda não salvo"}
                       {dirty ? " · alterações não salvas" : ""}
                     </p>
                   </div>
@@ -805,7 +805,7 @@ export default function Permissions() {
 
             {adminStep === "key" ? (
               <div className="form-grid">
-                <p className="muted is-wide-field">Informe uma chave de acesso cadastrada na coleção accessKeys do Firestore. Essa etapa libera o cadastro de usuários de TI sem vínculo obrigatório com funcionário.</p>
+                <p className="muted is-wide-field">Informe uma chave de acesso cadastrada pelo TI. Ela libera o cadastro de usuários de TI sem vínculo com funcionário.</p>
                 <label className="field is-wide-field">
                   Chave de acesso
                   <input type="password" value={adminAccessKey} onChange={(event) => setAdminAccessKey(event.target.value)} disabled={adminSaving} />

@@ -1,0 +1,149 @@
+/* Painel principal do DP (22/12/2026) */
+.painel-dp {
+  display: grid;
+  gap: 22px;
+  width: min(100%, 1180px);
+  margin: 0 auto;
+}
+
+.painel-dp__topo {
+  display: grid;
+  gap: 6px;
+  padding: 8px 2px 4px;
+}
+
+.painel-dp__data {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.painel-dp__topo h1 {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.painel-dp__topo p {
+  margin: 0;
+  font-size: 15px;
+  color: var(--text-muted);
+}
+
+.painel-dp__cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.painel-dp__card {
+  --tom: #2f91c5;
+  position: relative;
+  display: grid;
+  gap: 6px;
+  padding: 22px 22px 20px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: 0 10px 28px rgba(19, 36, 52, 0.06);
+  color: var(--text);
+  text-decoration: none;
+  overflow: hidden;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.painel-dp__card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 4px;
+  background: var(--tom);
+  opacity: 0.85;
+}
+
+.painel-dp__card:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--tom) 45%, var(--border));
+  box-shadow: 0 16px 36px rgba(19, 36, 52, 0.12);
+}
+
+.painel-dp__card.is-azul { --tom: #2f91c5; }
+.painel-dp__card.is-verde { --tom: #099164; }
+.painel-dp__card.is-amarelo { --tom: #e0a100; }
+.painel-dp__card.is-vermelho { --tom: #e0474c; }
+.painel-dp__card.is-roxo { --tom: #7c5cd6; }
+
+.painel-dp__icone {
+  display: inline-grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  margin-bottom: 8px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--tom) 14%, var(--surface));
+  color: var(--tom);
+}
+
+.painel-dp__seta {
+  position: absolute;
+  top: 22px;
+  right: 20px;
+  color: var(--text-muted);
+  opacity: 0;
+  transform: translate(-4px, 4px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.painel-dp__card:hover .painel-dp__seta {
+  opacity: 1;
+  transform: none;
+  color: var(--tom);
+}
+
+.painel-dp__rotulo {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.painel-dp__valor {
+  font-size: 38px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.painel-dp__ajuda {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+/* Alerta com coisa para fazer: o card chama mais atenção */
+.painel-dp__card.is-destaque {
+  border-color: color-mix(in srgb, var(--tom) 50%, var(--border));
+  background: color-mix(in srgb, var(--tom) 6%, var(--surface));
+}
+
+.painel-dp__card.is-destaque .painel-dp__valor {
+  color: var(--tom);
+}
+
+@media (max-width: 1100px) {
+  .painel-dp__cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .painel-dp__cards {
+    grid-template-columns: 1fr;
+  }
+  .painel-dp__topo h1 {
+    font-size: 26px;
+  }
+}

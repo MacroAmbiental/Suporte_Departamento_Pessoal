@@ -8,7 +8,7 @@ export default function RecordsHeader() {
     <div className="page-header">
       <div>
         <h1 className="page-title">Documentos dos Funcionários</h1>
-        <p className="page-subtitle">Pastas por funcionário, documentos anexados e alertas criados em fluxo guiado.</p>
+        <p className="page-subtitle">A pasta de cada funcionário, com os documentos e os alertas de vencimento.</p>
       </div>
       <div className="form-actions">
         {permissions.canManageStandardDocuments ? (

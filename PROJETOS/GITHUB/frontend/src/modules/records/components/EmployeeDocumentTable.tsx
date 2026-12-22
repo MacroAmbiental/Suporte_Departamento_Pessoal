@@ -4,6 +4,7 @@ import type { DocumentAlert, EmployeeDocument } from "@/types/domain";
 import { useRecordsContext } from "@/modules/records/context/RecordsContext";
 import { isDismissalInProgressEmployee } from "@/modules/records/hooks/useSelectedEmployeeDocuments";
 import { alertStatusOnDate, badgeClass, formatDate, formatDateTime, labelStatus } from "@/utils/format";
+import { avisar } from "@/common/movimento/avisos";
 
 const attachmentAccept = ".pdf,.xls,.xlsx,.png,.jpg,.jpeg,application/pdf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,image/png,image/jpeg";
 
@@ -69,7 +70,7 @@ export default function EmployeeDocumentTable() {
       await addDismissalDocument(file);
     } catch (error) {
       console.error(error);
-      window.alert(error instanceof Error ? error.message : "Não foi possível anexar o documento de demissão.");
+      avisar({ tipo: "erro", titulo: "Documento de demissão não anexado.", texto: error instanceof Error ? error.message : undefined });
     } finally {
       setUploadingDismissalDocument(false);
     }

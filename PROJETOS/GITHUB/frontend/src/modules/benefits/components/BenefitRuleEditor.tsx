@@ -256,7 +256,7 @@ export default function BenefitRuleEditor({
       </section>
 
       <div className="benefit-rule-footer">
-        {dirty ? <span>{ruleSaved ? "Alterações não salvas." : "Regra sugerida — ainda não salva."}</span> : <span>Regra salva.</span>}
+        {dirty ? <span>{ruleSaved ? "Alterações não salvas." : "Regra sugerida, ainda não salva."}</span> : <span>Regra salva.</span>}
         <button type="button" className="btn btn-ghost" disabled={saving || !dirty || !ruleSaved} onClick={() => { setForm(rule); setDailyValueText(String(rule.dailyValue).replace(".", ",")); }}>Descartar</button>
         <button type="submit" className="btn btn-primary" disabled={saving || !dirty}><Check size={16} /> {saving ? "Salvando..." : "Salvar regra"}</button>
       </div>

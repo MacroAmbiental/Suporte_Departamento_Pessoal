@@ -115,7 +115,8 @@ export function useHrControlData({
 
   useEffect(() => {
     // Sem esperar gravação de ponto: na abertura sem sessão quente os 12 meses ficavam sempre em "carregando".
-    if (activeView !== "general" || !savedDayTablesReady || !firestore) return undefined;
+    // H extra também usa os 12 meses (gráfico de HE por mês, 22/12/2026).
+    if ((activeView !== "general" && activeView !== "overtime") || !savedDayTablesReady || !firestore) return undefined;
     if (monthlySavedDaysKey !== monthlyRangeKey) setMonthlySavedDaysStatus("loading");
 
     return onSnapshot(
@@ -133,7 +134,7 @@ export function useHrControlData({
   }, [activeView, monthAnchorDate, monthlyRangeKey, monthlySavedDaysKey, monthlyStartDate, savedDayTablesReady]);
 
   useEffect(() => {
-    if (activeView !== "general" || monthlySavedDaysStatus !== "ready" ||
+    if ((activeView !== "general" && activeView !== "overtime") || monthlySavedDaysStatus !== "ready" ||
       monthlySavedDaysKey !== monthlyRangeKey || !userId) return undefined;
 
     let active = true;

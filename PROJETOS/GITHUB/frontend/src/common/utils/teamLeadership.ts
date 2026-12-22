@@ -42,7 +42,7 @@ export function groupLeadershipEmployees(data: DomainSnapshot, groupId: string, 
     if (owners.has(team.coordinatorEmployeeId)) throw new Error('Um funcionario so pode ser encarregado da equipe a que esta vinculado.');
     const employee = data.employees.find(e => e.id === team.coordinatorEmployeeId);
     const memberTeam = assignments.find(a=>a.employeeId === employee?.id)?.teamUnitId || (employee && employeeTeamUnitId(data,employee));
-    if (!employee || memberTeam !== team.id) throw new Error(`O responsavel de ${team.name} deve ser um funcionario vinculado a essa equipe.`);
+    if (!employee || memberTeam !== team.id) throw new Error(`O responsável de ${team.name} deve ser um funcionário vinculado a essa equipe.`);
     owners.set(employee.id,team.id);
   }
   const affectedIds = new Set([...assignments.map(a=>a.employeeId),...oldTeams.map(u=>u.coordinatorEmployeeId || ''),...owners.keys()]);

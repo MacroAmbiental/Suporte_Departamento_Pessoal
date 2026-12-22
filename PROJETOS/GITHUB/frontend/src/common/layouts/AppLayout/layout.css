@@ -599,3 +599,637 @@
 /* Aviso de versão nova publicada (useNewVersionCheck). */
 .new-version-banner { position: fixed; left: 50%; top: 14px; z-index: 1200; display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 32px); padding: 10px 14px 10px 18px; border-radius: 12px; background: #155a8d; color: #ffffff; font-weight: 700; box-shadow: 0 10px 28px rgba(16, 42, 67, 0.28); transform: translateX(-50%); }
 .new-version-banner button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border: 0; border-radius: 8px; background: #ffffff; color: #155a8d; font: inherit; cursor: pointer; }
+
+/* MENU EM GRUPOS (21/12/2026, padrão visual novo). Título pequeno em caixa
+   alta acima de cada grupo; itens um pouco mais baixos que antes (44 → 38px)
+   pra caberem os 19 sem tanta rolagem. */
+.sidebar-nav {
+  gap: 4px;
+}
+
+.sidebar-nav-group {
+  gap: 2px;
+}
+
+.sidebar-nav-group + .sidebar-nav-group {
+  margin-top: 6px;
+}
+
+.sidebar-nav-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 14px 5px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #ffffff9e;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-align: left;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 0.18s ease, background 0.18s ease;
+}
+
+.sidebar-nav-title:hover:not(:disabled) {
+  color: #ffffff;
+  background: #ffffff14;
+}
+
+/* Grupo da tela aberta não fecha: título sem cara de botão. */
+.sidebar-nav-title:disabled {
+  cursor: default;
+  color: #ffffffc4;
+}
+
+.sidebar-nav-title .sidebar-caret {
+  margin-left: auto;
+  font-size: 16px;
+  letter-spacing: 0;
+  line-height: 1;
+  transform: rotate(0deg);
+  transition: transform 0.25s ease;
+}
+
+.sidebar-nav-title .sidebar-caret.is-rotated {
+  transform: rotate(90deg);
+}
+
+.sidebar-nav-title .nav-count {
+  margin-left: auto;
+  letter-spacing: 0;
+}
+
+.sidebar-nav-title .nav-count + .sidebar-caret {
+  margin-left: 0;
+}
+
+.sidebar-nav-group .sidebar-submenu-inner {
+  display: grid;
+  gap: 2px;
+}
+
+.sidebar-nav a {
+  min-height: 38px;
+  font-size: 14px;
+}
+
+/* CARD LATERAL NOVO (21/12/2026, igual aos outros sistemas): azul-marinho
+   quase sólido com brilho suave no topo, logo num cartão claro, item ativo
+   com pílula clara e risca verde-água, rodapé com Ajuda + chave do tema e o
+   cartão do usuário (Trocar senha, Meus sistemas, Sair). */
+.app-sidebar {
+  --menu-fundo: #0b2234;
+  --menu-fundo-fim: #071725;
+  --menu-texto: rgba(226, 236, 245, 0.74);
+  --menu-texto-forte: #ffffff;
+  --menu-fraco: rgba(226, 236, 245, 0.42);
+  --menu-linha: rgba(255, 255, 255, 0.08);
+  padding: 20px 16px 16px;
+  background:
+    radial-gradient(120% 38% at 0% 0%, rgba(47, 145, 197, 0.32) 0%, rgba(47, 145, 197, 0) 70%),
+    linear-gradient(180deg, var(--menu-fundo) 0%, var(--menu-fundo-fim) 100%);
+  border-right: 1px solid var(--menu-linha);
+  box-shadow: none;
+}
+
+[data-theme="escuro"] .app-sidebar {
+  --menu-fundo: #0c1626;
+  --menu-fundo-fim: #080e19;
+}
+
+.brand-block {
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+}
+
+.brand-block img {
+  width: auto;
+  max-width: 190px;
+  max-height: 80px;
+  object-position: center;
+}
+
+.brand-block .sidebar-close {
+  display: none;
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  color: #16294a;
+}
+
+.sidebar-nav {
+  margin-top: 14px;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+
+.sidebar-nav-title {
+  padding: 12px 14px 6px;
+  font-size: 12px;
+  letter-spacing: 0.18em;
+  color: rgba(226, 236, 245, 0.56);
+}
+
+.sidebar-nav-title:hover:not(:disabled) {
+  color: var(--menu-texto-forte);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.sidebar-nav-title:disabled {
+  color: var(--menu-fraco);
+}
+
+.sidebar-nav a {
+  gap: 13px;
+  padding: 0 12px 0 16px;
+  border-radius: 12px;
+  color: var(--menu-texto);
+  font-weight: 600;
+  transition: color 0.18s ease, background 0.18s ease;
+}
+
+.sidebar-nav a:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--menu-texto-forte);
+  transform: none;
+}
+
+.sidebar-nav a.is-active {
+  background: rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  color: var(--menu-texto-forte);
+  font-weight: 700;
+  transform: none;
+}
+
+.sidebar-nav a.is-active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 4px;
+  border-radius: 0 4px 4px 0;
+  background: linear-gradient(180deg, #36a9f6 0%, #18d0b6 100%);
+  box-shadow: 0 0 12px rgba(24, 208, 182, 0.55);
+}
+
+.sidebar-nav a.is-active svg {
+  color: #3fe0c5;
+}
+
+.sidebar-nav a.sidebar-subpage,
+.sidebar-nav .sidebar-submenu .sidebar-subpage {
+  margin-left: 0;
+  border-left: 0;
+}
+
+.sidebar-footer {
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--menu-linha);
+}
+
+.sidebar-atalhos {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sidebar-ajuda {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--menu-linha);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--menu-texto);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.sidebar-ajuda:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--menu-texto-forte);
+}
+
+.sidebar-ajuda:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.sidebar-tema {
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.sidebar-tema-trilho {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 76px;
+  height: 40px;
+  padding: 0 11px;
+  border: 1px solid var(--menu-linha);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--menu-fraco);
+  transition: background 0.42s ease;
+}
+
+.sidebar-tema.is-on .sidebar-tema-trilho {
+  background: rgba(54, 169, 246, 0.22);
+}
+
+.sidebar-tema-bolinha {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), background 0.42s ease;
+}
+
+.sidebar-tema.is-on .sidebar-tema-bolinha {
+  transform: translateX(36px);
+  background: #d8ecff;
+}
+
+.sidebar-usuario {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--menu-texto-forte);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.sidebar-usuario:hover,
+.sidebar-usuario.is-aberto {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: var(--menu-linha);
+}
+
+.sidebar-avatar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #36a9f6 0%, #18d0b6 100%);
+  color: #06283d;
+  font-family: var(--fonte-titulo, inherit);
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+}
+
+.sidebar-usuario-texto {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sidebar-usuario-nome {
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-usuario-cargo {
+  overflow: hidden;
+  color: var(--menu-fraco);
+  font-size: 13.5px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-usuario-seta {
+  flex-shrink: 0;
+  color: var(--menu-fraco);
+}
+
+/* Painel do usuário: vai pro <body>, fora do zoom do DP, então os tamanhos
+   aqui já são os da tela. */
+.sidebar-usuario-painel {
+  position: fixed;
+  z-index: 11000;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: #0f2a40;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.4);
+  color: #ffffff;
+  transform-origin: bottom left;
+  animation: usuario-painel-entra 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-theme="escuro"] .sidebar-usuario-painel {
+  background: #131d2e;
+}
+
+.sidebar-usuario-painel .sidebar-usuario-nome {
+  font-size: 13px;
+}
+
+.sidebar-usuario-painel .sidebar-usuario-cargo {
+  color: rgba(226, 236, 245, 0.55);
+  font-size: 11.5px;
+}
+
+.sidebar-usuario-painel-cabeca {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 4px;
+  padding: 8px 10px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.sidebar-usuario-opcao {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(226, 236, 245, 0.85);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.sidebar-usuario-opcao:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.sidebar-usuario-opcao.is-sair {
+  color: #ff8a8b;
+}
+
+.sidebar-usuario-opcao.is-sair:hover {
+  background: rgba(229, 57, 59, 0.16);
+  color: #ffb3b4;
+}
+
+@keyframes usuario-painel-entra {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-usuario-painel {
+    animation: none;
+  }
+  .sidebar-tema-bolinha,
+  .sidebar-tema-trilho {
+    transition: none;
+  }
+}
+
+@media (max-width: 1000px) {
+  .brand-block .sidebar-close {
+    display: inline-grid;
+  }
+}
+
+/* ===== Topo no padrão novo (22/12/2026): botão de recolher + trilha ===== */
+.topbar {
+  justify-content: flex-start;
+  gap: 12px;
+  min-height: 64px;
+  padding: 14px 34px 4px;
+}
+
+/* Topo fixo (22/12/2026): botão de recolher e "GRUPO › Tela" ficam à vista
+   mesmo rolando a tela. Fundo meio transparente com desfoque por trás. */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  margin-bottom: 6px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+.topbar-actions {
+  margin-left: auto;
+}
+
+.topbar-portal {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+
+.topbar-portal svg {
+  color: #2f91c5;
+}
+
+.topbar-portal:hover {
+  border-color: rgba(54, 169, 246, 0.6);
+  background: color-mix(in srgb, #36a9f6 7%, var(--surface));
+}
+
+.topbar-recolher {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.topbar-recolher:hover {
+  border-color: rgba(54, 169, 246, 0.55);
+  background: rgba(54, 169, 246, 0.08);
+}
+
+.topbar-trilha {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topbar-trilha-grupo {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.topbar-trilha-seta {
+  color: var(--text-muted);
+}
+
+.topbar-trilha-tela {
+  font-weight: 700;
+  color: var(--text);
+}
+
+/* O botão do celular só aparece em tela pequena (antes vazava no computador
+   e não fazia nada: o .icon-button vinha depois e ganhava do display:none). */
+.topbar .icon-button.mobile-menu {
+  display: none;
+}
+
+@media (max-width: 1000px) {
+  .topbar .icon-button.mobile-menu {
+    display: inline-grid;
+  }
+  .topbar-recolher {
+    display: none;
+  }
+  .topbar {
+    padding: 12px 18px 0;
+  }
+}
+
+/* ===== Menu recolhido: só os ícones (computador) ===== */
+@media (min-width: 1001px) {
+  .app-shell.is-menu-recolhido .app-sidebar {
+    width: 92px;
+    min-width: 92px;
+    padding: 20px 10px 16px;
+    overflow-x: hidden;
+  }
+  /* logo não cabe legível nessa largura */
+  .app-shell.is-menu-recolhido .brand-block {
+    display: none;
+  }
+  .app-shell.is-menu-recolhido .sidebar-nav {
+    margin-top: 0;
+    /* a barra de rolagem empurrava os ícones para a esquerda */
+    scrollbar-width: none;
+  }
+  .app-shell.is-menu-recolhido .sidebar-nav::-webkit-scrollbar {
+    display: none;
+  }
+  /* título do grupo vira um tracinho separador */
+  .app-shell.is-menu-recolhido .sidebar-nav-title {
+    height: 1px;
+    min-height: 0;
+    margin: 10px 16px 8px;
+    padding: 0;
+    overflow: hidden;
+    font-size: 0;
+    background: var(--menu-linha);
+    pointer-events: none;
+  }
+  .app-shell.is-menu-recolhido .sidebar-nav a {
+    position: relative;
+    justify-content: center;
+    padding: 0;
+  }
+  .app-shell.is-menu-recolhido .sidebar-nav a > span:not(.nav-count) {
+    display: none;
+  }
+  .app-shell.is-menu-recolhido .sidebar-nav a .nav-count {
+    position: absolute;
+    top: 3px;
+    right: 8px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    font-size: 11px;
+  }
+  .app-shell.is-menu-recolhido .sidebar-atalhos {
+    flex-direction: column;
+  }
+  .app-shell.is-menu-recolhido .sidebar-ajuda {
+    flex: none;
+    width: 48px;
+    padding: 0;
+    justify-content: center;
+  }
+  .app-shell.is-menu-recolhido .sidebar-ajuda span {
+    display: none;
+  }
+  .app-shell.is-menu-recolhido .sidebar-tema-trilho {
+    width: 40px;
+    height: 76px;
+    flex-direction: column;
+    padding: 11px 0;
+  }
+  .app-shell.is-menu-recolhido .sidebar-tema.is-on .sidebar-tema-bolinha {
+    transform: translateY(36px);
+  }
+  .app-shell.is-menu-recolhido .sidebar-usuario {
+    justify-content: center;
+    padding: 8px 0;
+  }
+  .app-shell.is-menu-recolhido .sidebar-usuario-texto,
+  .app-shell.is-menu-recolhido .sidebar-usuario-seta {
+    display: none;
+  }
+}

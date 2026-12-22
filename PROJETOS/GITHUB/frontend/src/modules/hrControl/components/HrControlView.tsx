@@ -3,7 +3,9 @@ import {
   CalendarDays,
   ChartColumn,
   ChartPie,
+  Clock,
   HeartPulse,
+  Info,
   Search,
   Settings2,
   Stethoscope,
@@ -32,6 +34,7 @@ import {
   formatInteger,
   formatHours,
   formatPercent,
+  formatCurrencyCompact,
   monitoringPageSize,
   type CardId,
   type MonthlyChartId,
@@ -57,6 +60,7 @@ import {
 import type { HrControlController } from "@/modules/hrControl/hooks/useHrControl";
 
 import "./HrControlView.css";
+import { NumeroGiratorio } from "@/common/movimento/NumeroGiratorio";
 
 export function HrControlView(props: HrControlController) {
   // Aba H extra: funcionário clicado no gráfico por funcionário troca "por mês" pelo gráfico dia a dia.
@@ -276,6 +280,7 @@ export function HrControlView(props: HrControlController) {
     activeMonitoringEmployeeIds,
     expectedWorkDays,
     unjustifiedAbsenceRuns,
+    monitoringReferenceDate,
     filteredMonitoringRuns,
     absenceMonitoringChartRows,
     absenceMonitoringPieRows,
@@ -298,6 +303,7 @@ export function HrControlView(props: HrControlController) {
     absencePieRows,
     warningRows,
     repeatedAbsenceRows,
+    repeatedAbsenceCount,
     cidRows,
     cidPieRows,
     selectedCidRow,
@@ -317,6 +323,8 @@ export function HrControlView(props: HrControlController) {
     annualTrendPreviousEnd,
     trendForCard,
     metricCards,
+    historiaGeral,
+    historiaHoraExtra,
     selectedMetric,
     draftEmployeeTotal,
     draftEmployeeTotalInRegistry,
@@ -337,6 +345,147 @@ export function HrControlView(props: HrControlController) {
     user,
   } = props;
 
+
+  // ---- Aba Geral em capítulos (22/12/2026) ----
+  const principais = new Set(["absences", "certificates", "absenteeism", "loss"]);
+  const cartao = (metric: (typeof metricCards)[number]) => {
+    const Icon = metric.icon;
+    return (
+                <article className={`hr-metric-card is-${metric.tone} is-customizable`} key={metric.id} onDoubleClick={() => openCardSettings(metric.id)} title="Dê dois cliques para personalizar" tabIndex={0} onKeyDown={(event) => { if (event.key === "Enter") openCardSettings(metric.id); }}>
+                  <div className="hr-metric-icon"><Icon size={24} /></div>
+                  <div className="hr-metric-copy">
+                    <span>{metric.label}</span>
+                    <div className="hr-metric-value-row">
+                      <strong><NumeroGiratorio valor={metric.value} /></strong>
+                      <div className={`hr-metric-trend is-${metric.trend.tone}`} title={metric.trend.title}>
+                        <b>{metric.trend.label}</b><small>{metric.trend.caption}</small>
+                      </div>
+                    </div>
+                    {metric.id === "planned" ? <small className="hr-card-year">Dias úteis do período · feriados excluídos</small> : null}
+                    {metric.id === "worked" ? <small className="hr-card-year">{annualDaysReady ? annualWorkedPeriod.first ? `${formatDate(annualWorkedPeriod.first)} a ${formatDate(annualWorkedPeriod.last)}` : `Sem ponto salvo em ${plannedYear}` : annualDaysStatus === "error" ? "Não foi possível consultar os pontos" : "Consultando pontos salvos…"}</small> : null}
+                    {metric.id === "workedPeriod" ? <small className="hr-card-year">{workedPeriod.first ? `Dias úteis com ponto salvo · ${formatDate(workedPeriod.first)} a ${formatDate(workedPeriod.last)}` : "Sem ponto salvo no período"}</small> : null}
+                    {metric.id === "absenteeism" ? <small className="hr-card-year"
+                      title={absenteeismStreakReady && cardMetrics.absenteeismBaseDays ? `${formatInteger(cardMetrics.absenteeismMissed)} falta(s)/atestado(s) em dias úteis ÷ ${formatInteger(cardMetrics.absenteeismBaseDays)} ${absenteeismBaseLabels[cardSettings.absenteeism.absenteeismBase]}` : undefined}>
+                      {streakPointData.status === "error" ? "Não foi possível consultar os pontos" : !absenteeismStreakReady ? "Consultando faltas consecutivas…"
+                        : cardMetrics.absenteeismBaseDays ? `${formatInteger(cardMetrics.absenteeismMissed)} ÷ ${formatInteger(cardMetrics.absenteeismBaseDays)} funcionário-dia` : `Base: ${absenteeismBaseLabels[cardSettings.absenteeism.absenteeismBase]}`}</small> : null}
+                  </div>
+                  <Settings2 className="hr-card-settings-icon" size={16} aria-label="Personalizar" />
+                </article>
+    );
+  };
+  const umaCasa = (valor: number) => new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 }).format(valor);
+  const h = historiaGeral;
+  const fraseResumo = (
+    <>
+      De {h.periodo}: <b>{formatInteger(h.faltas)} faltas</b> e <b>{formatInteger(h.atestados)} atestados</b>.
+      {h.absenteismo !== null ? <> O absenteísmo ficou em <b>{formatPercent(h.absenteismo)}</b>
+        {h.difAbs !== null ? (Math.abs(h.difAbs) < 0.05 ? <>, igual ao mesmo trecho de {h.mesAnterior}</>
+          : <>, <b className={h.difAbs > 0 ? "is-pior" : "is-melhor"}>{umaCasa(Math.abs(h.difAbs))} {umaCasa(Math.abs(h.difAbs)) === "1" ? "ponto" : "pontos"} {h.difAbs > 0 ? "acima" : "abaixo"}</b> do mesmo trecho de {h.mesAnterior}</>) : null}.</> : null}
+      {h.perda > 0 ? <> A perda estimada é de <b>{formatCurrencyCompact(h.perda)}</b>.</> : null}
+    </>
+  );
+  const fraseMeses = !h.pior ? <>Ainda não há meses com ponto salvo para comparar.</> : (
+    <>
+      O mês com mais ausência foi <b>{h.pior.mes}</b>, com <b>{formatPercent(h.pior.percent)}</b>
+      {h.melhor && h.melhor.mes !== h.pior.mes ? <>, e o com menos foi <b>{h.melhor.mes}</b>, com <b>{formatPercent(h.melhor.percent)}</b></> : null}.
+      {h.ultimo && h.ultimo.mes !== h.pior.mes ? <> {h.ultimo.mes.charAt(0).toUpperCase() + h.ultimo.mes.slice(1)} está em <b>{formatPercent(h.ultimo.percent)}</b>.</> : null}
+    </>
+  );
+  const fraseEquipes = !h.totalEquipes ? <>Nenhuma falta ou atestado no período.</> : (
+    <>
+      {h.maiorPercentual ? <><b>{h.maiorPercentual.equipe}</b> tem o maior percentual de ausência: <b>{formatPercent(h.maiorPercentual.percent)}</b> dos dias previstos. </> : null}
+      {h.top3.length >= 3 ? <>As 3 equipes com mais faltas e atestados ({h.top3[0]}, {h.top3[1]} e {h.top3[2]}) somam <b>{formatInteger(h.somaTop3)} de {formatInteger(h.totalEquipes)}</b> ({formatPercent(h.somaTop3 / h.totalEquipes * 100)}).</> : null}
+    </>
+  );
+  const longas = h.sequencias.alerta + h.sequencias.abandono;
+  const fraseAtencao = (
+    <>
+      {longas ? <><b>{formatInteger(longas)} {longas === 1 ? "pessoa está" : "pessoas estão"}</b> com 10 ou mais faltas seguidas</> : <>Ninguém está com 10 ou mais faltas seguidas</>}
+      {h.sequencias.recorrencia ? <> e <b>{formatInteger(h.sequencias.recorrencia)}</b> com 3 a 9</> : null}.
+      {h.maisFaltas[0] ? <> Quem mais faltou no período foi <b>{h.maisFaltas[0].label}</b>, com {formatInteger(h.maisFaltas[0].value)} faltas.</> : null}
+    </>
+  );
+
+  const hx = historiaHoraExtra;
+  const fraseHoraExtra = !hx.total ? <>Nenhuma hora extra no período {hx.periodo}.</> : (
+    <>
+      De {hx.periodo}: <b>{formatHours(hx.total)} horas extras</b>, feitas por <b>{formatInteger(hx.pessoas)} pessoas</b>, uma média de {formatHours(hx.media)} por pessoa.
+      {hx.variacao !== null && Number.isFinite(hx.variacao) ? (Math.abs(hx.variacao) < 0.05 ? <> Igual ao mesmo trecho de {hx.mesAnterior}.</>
+        : <> São <b className={hx.variacao > 0 ? "is-pior" : "is-melhor"}>{umaCasa(Math.abs(hx.variacao))}% {hx.variacao > 0 ? "a mais" : "a menos"}</b> que no mesmo trecho de {hx.mesAnterior}.</>) : null}
+    </>
+  );
+  const fraseHoraExtraMeses = !hx.pico ? <>Ainda não há meses com hora extra para comparar.</> : (
+    <>
+      O mês com mais hora extra foi <b>{hx.pico.mes}</b>, com <b>{formatHours(hx.pico.horas)}</b>.
+      {hx.ultimoMes && hx.ultimoMes.mes !== hx.pico.mes ? <> {hx.ultimoMes.mes.charAt(0).toUpperCase() + hx.ultimoMes.mes.slice(1)} está com <b>{formatHours(hx.ultimoMes.horas)}</b>.</> : null}
+    </>
+  );
+  const fraseHoraExtraEquipes = !hx.totalEquipes ? <>Nenhuma hora extra no período.</> : hx.top3.length >= 3 ? (
+    <>
+      As 3 equipes com mais horas ({hx.top3[0]}, {hx.top3[1]} e {hx.top3[2]}) fizeram <b>{formatHours(hx.somaTop3)}</b>, ou <b>{formatPercent(hx.somaTop3 / hx.totalEquipes * 100)}</b> do total. Clique numa equipe para ver quem fez as horas.
+    </>
+  ) : <>Clique numa equipe para ver quem fez as horas.</>;
+  const fraseHoraExtraPessoas = !hx.maisHoras ? <>Ninguém fez hora extra no período.</> : (
+    <>
+      Quem mais fez foi <b>{hx.maisHoras.nome}</b>, com <b>{formatHours(hx.maisHoras.horas)}</b>. Clique num nome para ver as horas dia a dia.
+    </>
+  );
+
+  // Aba Tipos de Faltas (22/12/2026): frases a partir dos próprios gráficos da aba.
+  const tiposEscolhidos = new Set((absenceTypeFilters || []).map((type: string) => absenceTypeLabels[type]));
+  const tiposVisiveis = absencePieRows
+    .filter((row) => row.value > 0 && (!tiposEscolhidos.size || tiposEscolhidos.has(row.label)))
+    .sort((left, right) => right.value - left.value);
+  const totalTipos = tiposVisiveis.reduce((sum, row) => sum + row.value, 0);
+  const fraseTipos = !totalTipos ? <>Nenhuma ausência no período.</> : (
+    <>
+      Foram <b>{formatInteger(totalTipos)} ausências</b> no período. A mais comum foi <b>{tiposVisiveis[0].label}</b>, com {formatInteger(tiposVisiveis[0].value)} ({formatPercent(tiposVisiveis[0].value / totalTipos * 100)})
+      {tiposVisiveis.length > 2 ? <>, seguida de {tiposVisiveis[1].label} ({formatInteger(tiposVisiveis[1].value)}) e {tiposVisiveis[2].label} ({formatInteger(tiposVisiveis[2].value)})</>
+        : tiposVisiveis.length === 2 ? <>, seguida de {tiposVisiveis[1].label} ({formatInteger(tiposVisiveis[1].value)})</> : null}.
+    </>
+  );
+  const lider = repeatedAbsenceRows[0];
+  const fraseTiposPessoas = !repeatedAbsenceRows.length ? <>Ninguém somou mais de 3 faltas e atestados no período.</> : (
+    <>
+      <b>{formatInteger(repeatedAbsenceCount)} {repeatedAbsenceCount === 1 ? "pessoa somou" : "pessoas somaram"}</b> mais de 3 faltas e atestados no período.
+      {repeatedAbsenceCount > repeatedAbsenceRows.length ? <> O gráfico mostra as {formatInteger(repeatedAbsenceRows.length)} com mais.</> : null}
+      {lider ? <> Quem mais somou foi <b>{lider.label}</b>, com {formatInteger(lider.primary)} {lider.primary === 1 ? "falta" : "faltas"} e {formatInteger(lider.secondary)} {lider.secondary === 1 ? "atestado" : "atestados"}.</> : null}
+    </>
+  );
+
+  // Aba Monitoramento (22/12/2026): sequências em andamento até o último ponto salvo.
+  const seqRecorrencia = unjustifiedAbsenceRuns.filter((run) => run.days >= 3 && run.days < 10).length;
+  const seqAlerta = unjustifiedAbsenceRuns.filter((run) => run.days >= 10 && run.days < 30).length;
+  const seqAbandono = unjustifiedAbsenceRuns.filter((run) => run.days >= 30).length;
+  const seqTotal = seqRecorrencia + seqAlerta + seqAbandono;
+  const seqMaior = unjustifiedAbsenceRuns[0];
+  const contaPessoas = (n: number) => `${formatInteger(n)} ${n === 1 ? "pessoa" : "pessoas"}`;
+  const fraseMonitoramento = !seqTotal ? <>Ninguém está com 3 ou mais faltas seguidas até o último ponto salvo ({formatDate(monitoringReferenceDate)}).</> : (
+    <>
+      Até o último ponto salvo ({formatDate(monitoringReferenceDate)}), <b>{contaPessoas(seqTotal)}</b> {seqTotal === 1 ? "está" : "estão"} com 3 ou mais faltas seguidas:
+      {" "}<b>{formatInteger(seqAbandono)}</b> com 30 dias ou mais, <b>{formatInteger(seqAlerta)}</b> com 10 a 29 e <b>{formatInteger(seqRecorrencia)}</b> com 3 a 9.
+      {seqMaior ? <> A sequência mais longa é de <b>{seqMaior.employeeName}</b>, com {formatInteger(seqMaior.days)} dias desde {formatDate(seqMaior.startDate)}.</> : null}
+      {" "}Falta pendente de confirmação não entra na conta. Clique numa faixa para filtrar a lista.
+    </>
+  );
+
+  // Aba CID's (22/12/2026): resumo dos atestados por categoria de CID.
+  const cidTotal = cidRows.reduce((sum, row) => sum + row.count, 0);
+  const cidComCodigo = cidRows.filter((row) => !row.category.startsWith("Sem CID"));
+  const cidSemCodigo = cidTotal - cidComCodigo.reduce((sum, row) => sum + row.count, 0);
+  // "Cadastrados no ponto" = CID digitado que não está na lista do sistema, sem categoria.
+  const cidForaDaLista = cidComCodigo.find((row) => row.category === "Cadastrados no ponto")?.count || 0;
+  const cidCategoriaTopo = cidComCodigo.find((row) => row.category !== "Cadastrados no ponto");
+  const cidMaisComum = cidComCodigo.flatMap((row) => row.cids).sort((left, right) => right.count - left.count)[0];
+  const fraseCids = !cidTotal ? <>Nenhum atestado no período.</> : (
+    <>
+      Foram <b>{formatInteger(cidTotal)} {cidTotal === 1 ? "atestado" : "atestados"}</b> no período
+      {cidSemCodigo ? <>, {formatInteger(cidSemCodigo)} sem CID informado</> : null}
+      {cidForaDaLista ? <> e {formatInteger(cidForaDaLista)} com CID que o sistema ainda não sabe agrupar (aparecem como Cadastrados no ponto)</> : null}.
+      {cidCategoriaTopo ? <> Entre os agrupados, a categoria que mais apareceu foi <b>{cidCategoriaTopo.category}</b>, com {formatInteger(cidCategoriaTopo.count)} ({formatPercent(cidCategoriaTopo.count / cidTotal * 100)}).</> : null}
+      {cidMaisComum ? <> O CID mais comum foi <b>{cidMaisComum.label}</b>, {formatInteger(cidMaisComum.count)} {cidMaisComum.count === 1 ? "vez" : "vezes"}.</> : null}
+    </>
+  );
 
   return (
     <section className="page hr-control-page">
@@ -727,45 +876,70 @@ export function HrControlView(props: HrControlController) {
 
       {periodReady && activeView === "general" ? (
         <>
-          <div className="hr-metric-grid hr-summary-metrics" aria-label="Resumo de Controle RH">
-            {metricCards.map((metric) => {
-              const Icon = metric.icon;
-              return (
-                <article className={`hr-metric-card is-${metric.tone} is-customizable`} key={metric.id} onDoubleClick={() => openCardSettings(metric.id)} title="Dê dois cliques para personalizar" tabIndex={0} onKeyDown={(event) => { if (event.key === "Enter") openCardSettings(metric.id); }}>
-                  <div className="hr-metric-icon"><Icon size={24} /></div>
-                  <div className="hr-metric-copy">
-                    <span>{metric.label}</span>
-                    <div className="hr-metric-value-row">
-                      <strong>{metric.value}</strong>
-                      <div className={`hr-metric-trend is-${metric.trend.tone}`} title={metric.trend.title}>
-                        <b>{metric.trend.label}</b><small>{metric.trend.caption}</small>
-                      </div>
-                    </div>
-                    {metric.id === "planned" ? <small className="hr-card-year">Dias úteis do período · feriados excluídos</small> : null}
-                    {metric.id === "worked" ? <small className="hr-card-year">{annualDaysReady ? annualWorkedPeriod.first ? `${formatDate(annualWorkedPeriod.first)} a ${formatDate(annualWorkedPeriod.last)}` : `Sem ponto salvo em ${plannedYear}` : annualDaysStatus === "error" ? "Não foi possível consultar os pontos" : "Consultando pontos salvos…"}</small> : null}
-                    {metric.id === "workedPeriod" ? <small className="hr-card-year">{workedPeriod.first ? `Dias úteis com ponto salvo · ${formatDate(workedPeriod.first)} a ${formatDate(workedPeriod.last)}` : "Sem ponto salvo no período"}</small> : null}
-                    {metric.id === "absenteeism" ? <small className="hr-card-year"
-                      title={absenteeismStreakReady && cardMetrics.absenteeismBaseDays ? `${formatInteger(cardMetrics.absenteeismMissed)} falta(s)/atestado(s) em dias úteis ÷ ${formatInteger(cardMetrics.absenteeismBaseDays)} ${absenteeismBaseLabels[cardSettings.absenteeism.absenteeismBase]}` : undefined}>
-                      {streakPointData.status === "error" ? "Não foi possível consultar os pontos" : !absenteeismStreakReady ? "Consultando faltas consecutivas…"
-                        : cardMetrics.absenteeismBaseDays ? `${formatInteger(cardMetrics.absenteeismMissed)} ÷ ${formatInteger(cardMetrics.absenteeismBaseDays)} funcionário-dia` : `Base: ${absenteeismBaseLabels[cardSettings.absenteeism.absenteeismBase]}`}</small> : null}
-                  </div>
-                  <Settings2 className="hr-card-settings-icon" size={16} aria-label="Personalizar" />
-                </article>
-              );
-            })}
-          </div>
+          {/* Aba Geral em capítulos (22/12/2026): cada um abre com uma frase que
+              resume o que os números e gráficos de baixo mostram. */}
+          <section className="hr-capitulo">
+            <header className="hr-capitulo__topo">
+              <span className="hr-capitulo__num">1</span>
+              <div>
+                <h2>Como foi o período</h2>
+                <p className="hr-capitulo__frase">{fraseResumo}</p>
+              </div>
+            </header>
+            <div className="hr-metric-grid hr-summary-metrics hr-metricas-principais" aria-label="Números principais do período">
+              {metricCards.filter((metric) => principais.has(metric.id)).map((metric) => cartao(metric))}
+            </div>
+            <details className="hr-mais-numeros">
+              <summary>Mais números do período</summary>
+              <div className="hr-metric-grid hr-summary-metrics hr-metricas-compactas" aria-label="Outros números do período">
+                {metricCards.filter((metric) => !principais.has(metric.id)).map((metric) => cartao(metric))}
+              </div>
+            </details>
+          </section>
 
-          <div className="hr-dashboard-grid hr-general-dashboard">
-            <section className="hr-chart-panel">
+          <section className="hr-capitulo">
+            <header className="hr-capitulo__topo">
+              <span className="hr-capitulo__num">2</span>
+              <div>
+                <h2>Mês a mês</h2>
+                <p className="hr-capitulo__frase">{fraseMeses}</p>
+              </div>
+            </header>
+            <div className="hr-dashboard-grid hr-general-dashboard">
+            <section className="hr-chart-panel" onDoubleClick={() => openMonthlySettings("monthlyPercent")}>
               <header className="hr-chart-header">
                 <div>
-                  <h2><ChartColumn size={18} /> Ausência por equipe do dia</h2>
-                  <span>Atestados + faltas - {periodText}</span>
+                  <h2><ChartColumn size={18} /> Tipos selecionados / dias previstos do mês (%)</h2>
+                  <span>Meses com ponto salvo · {monthChartLabel(monthlyCountRows[0]?.key || monthKey(monthAnchorDate))} a {monthChartLabel(monthlyCountRows[monthlyCountRows.length - 1]?.key || monthKey(monthAnchorDate))}</span>
                 </div>
+                <button type="button" className="hr-chart-settings-button" onClick={() => openMonthlySettings("monthlyPercent")}><Settings2 size={16} /> Personalizar</button>
               </header>
-              <HorizontalBarChart rows={teamAbsenceRows} />
+              {monthlyChartsReady ? <MonthlyPercentChart rows={monthlyPercentRows} types={chartSettings.monthlyPercent.types} />
+                : <div className="hr-empty-chart">{monthlyRangeData.status === "error" || monthlySavedDaysStatus === "error" ? "Não foi possível carregar os 12 meses." : "Carregando os 12 meses…"}</div>}
             </section>
+            <section className="hr-chart-panel" onDoubleClick={() => openMonthlySettings("monthlyCount")}>
+              <header className="hr-chart-header">
+                <div>
+                  <h2><ChartColumn size={18} /> Faltas e atestados por mês</h2>
+                  <span>Meses com ponto salvo · {monthChartLabel(monthlyCountRows[0]?.key || monthKey(monthAnchorDate))} a {monthChartLabel(monthlyCountRows[monthlyCountRows.length - 1]?.key || monthKey(monthAnchorDate))}</span>
+                </div>
+                <button type="button" className="hr-chart-settings-button" onClick={() => openMonthlySettings("monthlyCount")}><Settings2 size={16} /> Personalizar</button>
+              </header>
+              {monthlyChartsReady ? <MonthlyGroupedChart rows={monthlyCountRows} types={chartSettings.monthlyCount.types} />
+                : <div className="hr-empty-chart">{monthlyRangeData.status === "error" || monthlySavedDaysStatus === "error" ? "Não foi possível carregar os 12 meses." : "Carregando os 12 meses…"}</div>}
+            </section>
+            </div>
+          </section>
 
+          <section className="hr-capitulo">
+            <header className="hr-capitulo__topo">
+              <span className="hr-capitulo__num">3</span>
+              <div>
+                <h2>Onde as ausências se concentram</h2>
+                <p className="hr-capitulo__frase">{fraseEquipes}</p>
+              </div>
+            </header>
+            <div className="hr-dashboard-grid hr-general-dashboard">
             <section className="hr-chart-panel">
               <header className="hr-chart-header">
                 <div>
@@ -775,19 +949,82 @@ export function HrControlView(props: HrControlController) {
               </header>
               <HorizontalBarChart rows={teamAbsencePercentRows} formatter={formatPercent} />
             </section>
-
-            <section className="hr-chart-panel" onDoubleClick={() => openMonthlySettings("monthlyCount")}>
+            <section className="hr-chart-panel">
               <header className="hr-chart-header">
                 <div>
-                  <h2><ChartColumn size={18} /> Faltas e atestados por mês</h2>
-                  <span>Últimos 12 meses · {monthChartLabel(monthlyKeys[0] || monthKey(monthAnchorDate))} a {monthChartLabel(monthlyKeys[monthlyKeys.length - 1] || monthKey(monthAnchorDate))}</span>
+                  <h2><ChartColumn size={18} /> Ausência por equipe do dia</h2>
+                  <span>Atestados + faltas - {periodText}</span>
                 </div>
-                <button type="button" className="hr-chart-settings-button" onClick={() => openMonthlySettings("monthlyCount")}><Settings2 size={16} /> Personalizar</button>
               </header>
-              {monthlyChartsReady ? <MonthlyGroupedChart rows={monthlyCountRows} types={chartSettings.monthlyCount.types} />
-                : <div className="hr-empty-chart">{monthlyRangeData.status === "error" || monthlySavedDaysStatus === "error" ? "Não foi possível carregar os 12 meses." : "Carregando os 12 meses…"}</div>}
+              <HorizontalBarChart rows={teamAbsenceRows} />
             </section>
+            </div>
+          </section>
 
+          <section className="hr-capitulo">
+            <header className="hr-capitulo__topo">
+              <span className="hr-capitulo__num">4</span>
+              <div>
+                <h2>Quem precisa de atenção</h2>
+                <p className="hr-capitulo__frase">{fraseAtencao}</p>
+              </div>
+            </header>
+            <div className="hr-dashboard-grid hr-general-dashboard">
+              <section className="hr-chart-panel hr-atencao">
+                <header className="hr-chart-header">
+                  <div>
+                    <h2><AlertTriangle size={18} /> Faltas seguidas</h2>
+                    <span>Até o último ponto salvo. Clique para ver no Monitoramento</span>
+                  </div>
+                </header>
+                <div className="hr-atencao__faixas">
+                  {([
+                    { filtro: "recurrence", rotulo: "3 a 9 dias", valor: historiaGeral.sequencias.recorrencia, tom: "is-laranja" },
+                    { filtro: "alert", rotulo: "10 a 29 dias", valor: historiaGeral.sequencias.alerta, tom: "is-amarelo" },
+                    { filtro: "abandonment", rotulo: "30 dias ou mais", valor: historiaGeral.sequencias.abandono, tom: "is-vermelho" },
+                  ] as const).map((faixa) => (
+                    <button key={faixa.filtro} type="button" className={`hr-atencao__faixa ${faixa.tom}`}
+                      onClick={() => { setMonitoringRiskFilter(faixa.filtro); setActiveView("absenceMonitoring"); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+                      <strong>{formatInteger(faixa.valor)}</strong>
+                      <span>{faixa.rotulo}</span>
+                    </button>
+                  ))}
+                </div>
+                {historiaGeral.sequenciasLongas.length ? (
+                  <ul className="hr-atencao__lista">
+                    {historiaGeral.sequenciasLongas.map((run) => (
+                      <li key={`${run.employeeId}-${run.startDate}`}>
+                        <span>{run.employeeName}</span>
+                        <b>{formatInteger(run.days)} dias</b>
+                        <small>desde {formatDate(run.startDate)}</small>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <div className="hr-empty-chart">Ninguém com 10 ou mais faltas seguidas.</div>}
+              </section>
+
+              <section className="hr-chart-panel">
+                <header className="hr-chart-header">
+                  <div>
+                    <h2><Users size={18} /> Quem mais faltou</h2>
+                    <span>Faltas em dia útil no período, com a equipe do dia</span>
+                  </div>
+                </header>
+                {historiaGeral.maisFaltas.length ? <HorizontalBarChart rows={historiaGeral.maisFaltas} />
+                  : <div className="hr-empty-chart">Nenhuma falta no período.</div>}
+              </section>
+            </div>
+          </section>
+
+          <section className="hr-capitulo">
+            <header className="hr-capitulo__topo">
+              <span className="hr-capitulo__num">5</span>
+              <div>
+                <h2>Entradas e saídas</h2>
+                <p className="hr-capitulo__frase">Quantas pessoas foram admitidas e desligadas em cada mês.</p>
+              </div>
+            </header>
+            <div className="hr-dashboard-grid hr-general-dashboard hr-capitulo--largo">
             <section className="hr-chart-panel">
               <header className="hr-chart-header">
                 <div>
@@ -797,148 +1034,233 @@ export function HrControlView(props: HrControlController) {
               </header>
               <EmployeeMovementChart employees={data.employees} startDate={startDate} endDate={endDate} />
             </section>
-
-            <section className="hr-chart-panel" onDoubleClick={() => openMonthlySettings("monthlyPercent")}>
-              <header className="hr-chart-header">
-                <div>
-                  <h2><ChartColumn size={18} /> Tipos selecionados / dias previstos do mês (%)</h2>
-                  <span>Últimos 12 meses · {monthChartLabel(monthlyKeys[0] || monthKey(monthAnchorDate))} a {monthChartLabel(monthlyKeys[monthlyKeys.length - 1] || monthKey(monthAnchorDate))}</span>
-                </div>
-                <button type="button" className="hr-chart-settings-button" onClick={() => openMonthlySettings("monthlyPercent")}><Settings2 size={16} /> Personalizar</button>
-              </header>
-              {monthlyChartsReady ? <MonthlyPercentChart rows={monthlyPercentRows} types={chartSettings.monthlyPercent.types} />
-                : <div className="hr-empty-chart">{monthlyRangeData.status === "error" || monthlySavedDaysStatus === "error" ? "Não foi possível carregar os 12 meses." : "Carregando os 12 meses…"}</div>}
-            </section>
-          </div>
+            </div>
+          </section>
         </>
       ) : null}
 
       {periodReady && activeView === "overtime" ? (
-        <div className="hr-dashboard-grid hr-general-dashboard">
-          <section className="hr-chart-panel hr-wide-chart">
-            <header className="hr-chart-header">
+        <>
+          <section className="hr-capitulo">
+            <header className="hr-capitulo__topo">
+              <span className="hr-capitulo__num">1</span>
               <div>
-                <h2><ChartColumn size={18} /> Horas extras por equipe do dia</h2>
-                <span>{periodText} · clique em uma equipe para ver quem fez as horas</span>
+                <h2>Quanto foi feito</h2>
+                <p className="hr-capitulo__frase">{fraseHoraExtra}</p>
               </div>
             </header>
-            <HorizontalBarChart
-              rows={overtimeByTeam}
-              formatter={formatHours}
-              selectedId={overtimeTeam?.key}
-              onSelect={(row) => {
-                if (!row.id) return;
-                setOvertimeTeam((current) => current?.key === row.id ? null : { key: row.id!, label: row.label });
-                setOvertimeEmployee(null);
-              }}
-            />
+            <div className="hr-metric-grid hr-summary-metrics hr-metricas-principais hr-metricas-tres" aria-label="Resumo das horas extras">
+              {([
+                { id: "he-total", rotulo: "Horas extras", valor: formatHours(historiaHoraExtra.total), tom: "is-blue", icone: Clock },
+                { id: "he-pessoas", rotulo: "Pessoas que fizeram", valor: formatInteger(historiaHoraExtra.pessoas), tom: "is-green", icone: Users },
+                { id: "he-media", rotulo: "Média por pessoa", valor: formatHours(historiaHoraExtra.media), tom: "is-yellow", icone: ChartColumn },
+              ] as const).map((item) => {
+                const Icone = item.icone;
+                return (
+                  <article key={item.id} className={`hr-metric-card ${item.tom}`}>
+                    <div className="hr-metric-icon"><Icone size={24} /></div>
+                    <div className="hr-metric-copy">
+                      <span>{item.rotulo}</span>
+                      <div className="hr-metric-value-row"><strong><NumeroGiratorio valor={item.valor} /></strong></div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
           </section>
 
-          {overtimeEmployee ? (() => {
-            const dayWindow = dailyOvertimeWindow(startDate, endDate);
-            return (
-              <section className="hr-chart-panel hr-wide-chart">
+          <section className="hr-capitulo">
+            <header className="hr-capitulo__topo">
+              <span className="hr-capitulo__num">2</span>
+              <div>
+                <h2>Mês a mês</h2>
+                <p className="hr-capitulo__frase">{fraseHoraExtraMeses}</p>
+              </div>
+            </header>
+            <div className="hr-dashboard-grid hr-general-dashboard hr-capitulo--largo">
+            <section className="hr-chart-panel hr-wide-chart">
                 <header className="hr-chart-header">
                   <div>
-                    <h2><ChartColumn size={18} /> Horas extras por dia — {overtimeEmployee.name}</h2>
-                    <span>
-                      {overtimeTeam ? `Na equipe ${overtimeTeam.label} · ` : ""}{formatDate(dayWindow.start)} até {formatDate(dayWindow.end)}
-                      {dayWindow.truncated ? ` · últimos ${DAILY_OVERTIME_MAX_DAYS} dias do período` : ""}
-                    </span>
+                    <h2><ChartColumn size={18} /> Horas extras por mês</h2>
+                    <span>{monthlyChartsReady ? "Somatório de HE nos meses com ponto salvo" : "Carregando os meses..."}</span>
                   </div>
-                  <button type="button" className="hr-chart-settings-button" onClick={() => setOvertimeEmployee(null)}>
-                    <X size={15} /> Voltar para por mês
-                  </button>
                 </header>
-                <EmployeeDailyOvertimeChart employeeId={overtimeEmployee.id} records={overtimeTeamRecords} startDate={startDate} endDate={endDate} />
+                <ColumnChart rows={overtimeByMonth} formatter={formatHours} color="#1f95ed" />
               </section>
-            );
-          })() : (
+            </div>
+          </section>
+
+          <section className="hr-capitulo">
+            <header className="hr-capitulo__topo">
+              <span className="hr-capitulo__num">3</span>
+              <div>
+                <h2>Em quais equipes</h2>
+                <p className="hr-capitulo__frase">{fraseHoraExtraEquipes}</p>
+              </div>
+            </header>
+            <div className="hr-dashboard-grid hr-general-dashboard hr-capitulo--largo">
             <section className="hr-chart-panel hr-wide-chart">
               <header className="hr-chart-header">
                 <div>
-                  <h2><ChartColumn size={18} /> Horas extras por mês</h2>
-                  <span>Somatório de HE no período filtrado</span>
+                  <h2><ChartColumn size={18} /> Horas extras por equipe do dia</h2>
+                  <span>{periodText} · clique em uma equipe para ver quem fez as horas</span>
                 </div>
               </header>
-              <ColumnChart rows={overtimeByMonth} formatter={formatHours} color="#1f95ed" />
+              <HorizontalBarChart
+                rows={overtimeByTeam}
+                formatter={formatHours}
+                selectedId={overtimeTeam?.key}
+                onSelect={(row) => {
+                  if (!row.id) return;
+                  setOvertimeTeam((current) => current?.key === row.id ? null : { key: row.id!, label: row.label });
+                  setOvertimeEmployee(null);
+                }}
+              />
             </section>
-          )}
-
-          <section className="hr-chart-panel hr-wide-chart">
-            <header className="hr-chart-header">
-              <div>
-                <h2><ChartColumn size={18} /> Horas extras por funcionário{overtimeTeam ? ` — ${overtimeTeam.label}` : ""}</h2>
-                <span>
-                  {overtimeTeam ? "Horas feitas nesta equipe no período · " : ""}Clique em um nome para ver as horas extras dele dia a dia
-                </span>
-              </div>
-              {overtimeTeam ? (
-                <button type="button" className="hr-chart-settings-button" onClick={() => setOvertimeTeam(null)}>
-                  <X size={15} /> Mostrar todas as equipes
-                </button>
-              ) : null}
-            </header>
-            <EmployeeOvertimeChart
-              employees={baseEmployees}
-              records={overtimeTeamRecords}
-              selectedEmployeeId={overtimeEmployee?.id}
-              onSelectEmployee={(id, name) => setOvertimeEmployee((current) => current?.id === id ? null : { id, name })}
-            />
+            </div>
           </section>
-        </div>
+
+          <section className="hr-capitulo">
+            <header className="hr-capitulo__topo">
+              <span className="hr-capitulo__num">4</span>
+              <div>
+                <h2>Quem fez</h2>
+                <p className="hr-capitulo__frase">{fraseHoraExtraPessoas}</p>
+              </div>
+            </header>
+            <div className="hr-dashboard-grid hr-general-dashboard hr-capitulo--largo">
+            <section className="hr-chart-panel hr-wide-chart">
+              <header className="hr-chart-header">
+                <div>
+                  <h2><ChartColumn size={18} /> Horas extras por funcionário{overtimeTeam ? `: ${overtimeTeam.label}` : ""}</h2>
+                  <span>
+                    {overtimeTeam ? "Horas feitas nesta equipe no período · " : ""}Clique em um nome para ver as horas extras dele dia a dia
+                  </span>
+                </div>
+                {overtimeTeam ? (
+                  <button type="button" className="hr-chart-settings-button" onClick={() => setOvertimeTeam(null)}>
+                    <X size={15} /> Mostrar todas as equipes
+                  </button>
+                ) : null}
+              </header>
+              <EmployeeOvertimeChart
+                employees={baseEmployees}
+                records={overtimeTeamRecords}
+                selectedEmployeeId={overtimeEmployee?.id}
+                onSelectEmployee={(id, name) => setOvertimeEmployee((current) => current?.id === id ? null : { id, name })}
+              />
+            </section>
+            {overtimeEmployee ? (() => {
+              const dayWindow = dailyOvertimeWindow(startDate, endDate);
+              return (
+                <section className="hr-chart-panel hr-wide-chart">
+                  <header className="hr-chart-header">
+                    <div>
+                      <h2><ChartColumn size={18} /> Horas extras por dia: {overtimeEmployee.name}</h2>
+                      <span>
+                        {overtimeTeam ? `Na equipe ${overtimeTeam.label} · ` : ""}{formatDate(dayWindow.start)} até {formatDate(dayWindow.end)}
+                        {dayWindow.truncated ? ` · últimos ${DAILY_OVERTIME_MAX_DAYS} dias do período` : ""}
+                      </span>
+                    </div>
+                    <button type="button" className="hr-chart-settings-button" onClick={() => setOvertimeEmployee(null)}>
+                      <X size={15} /> Fechar dia a dia
+                    </button>
+                  </header>
+                  <EmployeeDailyOvertimeChart employeeId={overtimeEmployee.id} records={overtimeTeamRecords} startDate={startDate} endDate={endDate} />
+                </section>
+              );
+            })() : null}
+            </div>
+          </section>
+        </>
       ) : null}
 
       {periodReady && activeView === "absenceTypes" ? (
-        <div className="hr-dashboard-grid hr-general-dashboard">
-          <section className="hr-chart-panel hr-wide-chart">
-            <header className="hr-chart-header">
+        <>
+          <section className="hr-capitulo">
+            <header className="hr-capitulo__topo">
+              <span className="hr-capitulo__num">1</span>
               <div>
-                <h2><ChartColumn size={18} /> Distribuição por tipo de falta</h2>
-                <span>Percentual sobre o total de ocorrências selecionadas</span>
+                <h2>Que tipo de ausência mais aconteceu</h2>
+                <p className="hr-capitulo__frase">{fraseTipos}</p>
               </div>
             </header>
-            <HorizontalBarChart rows={absenceTypePercentRows} formatter={formatPercent} />
+            <div className="hr-dashboard-grid hr-general-dashboard">
+            <p className="hr-aviso-todas-ausencias">
+              <Info size={18} aria-hidden="true" />
+              <span>
+                <strong>Aqui entram todas as ausências do ponto:</strong> falta, atestado, afastamento, férias e folga, em qualquer dia, inclusive sábado, domingo e feriado.
+                Por isso falta e atestado podem dar um pouco mais que nos cards da aba Geral, que contam só dias úteis.
+              </span>
+            </p>
+            <section className="hr-chart-panel">
+              <header className="hr-chart-header">
+                <div>
+                  <h2><ChartColumn size={18} /> Distribuição por tipo de ausência</h2>
+                  <span>Percentual sobre todas as ausências do período, em qualquer dia</span>
+                </div>
+              </header>
+              <HorizontalBarChart rows={absenceTypePercentRows} formatter={formatPercent} />
+            </section>
+            <section className="hr-chart-panel">
+              <header className="hr-chart-header">
+                <div>
+                  <h2><ChartPie size={18} /> Total por tipo</h2>
+                  <span>Quantidade de ausências por tipo, em qualquer dia</span>
+                </div>
+              </header>
+              <PieSummary rows={absencePieRows} />
+            </section>
+            </div>
           </section>
 
-          <section className="hr-chart-panel">
-            <header className="hr-chart-header">
+          <section className="hr-capitulo">
+            <header className="hr-capitulo__topo">
+              <span className="hr-capitulo__num">2</span>
               <div>
-                <h2><ChartPie size={18} /> Total por tipo</h2>
-                <span>Volume de ocorrências por categoria</span>
+                <h2>Faltas e atestados por pessoa</h2>
+                <p className="hr-capitulo__frase">{fraseTiposPessoas}</p>
               </div>
             </header>
-            <PieSummary rows={absencePieRows} />
+            <div className="hr-dashboard-grid hr-general-dashboard">
+            <section className="hr-chart-panel">
+              <header className="hr-chart-header">
+                <div>
+                  <h2><HeartPulse size={18} /> Faltas</h2>
+                  <span>Quantas faltas cada pessoa teve no período, em qualquer dia</span>
+                </div>
+              </header>
+              <HorizontalBarChart rows={warningRows} />
+            </section>
+            <section className="hr-chart-panel">
+              <header className="hr-chart-header">
+                <div>
+                  <h2><HeartPulse size={18} /> Mais de 3 faltas e atestados</h2>
+                  <span>Quem somou mais de 3 entre faltas e atestados no período</span>
+                </div>
+              </header>
+              <DualBarChart
+                rows={repeatedAbsenceRows}
+                primaryLabel={absenceTypeLabels.confirmed}
+                secondaryLabel={absenceTypeLabels.certificate}
+              />
+            </section>
+            </div>
           </section>
-
-          <section className="hr-chart-panel">
-            <header className="hr-chart-header">
-              <div>
-                <h2><HeartPulse size={18} /> Faltas</h2>
-                <span>Funcionários com status de falta</span>
-              </div>
-            </header>
-            <HorizontalBarChart rows={warningRows} />
-          </section>
-
-          <section className="hr-chart-panel hr-wide-chart">
-            <header className="hr-chart-header">
-              <div>
-                <h2><HeartPulse size={18} /> Faltas confirmadas / atestados (maior que 3)</h2>
-                <span>Funcionarios acima do limite no periodo selecionado</span>
-              </div>
-            </header>
-            <DualBarChart
-              rows={repeatedAbsenceRows}
-              primaryLabel={absenceTypeLabels.confirmed}
-              secondaryLabel={absenceTypeLabels.certificate}
-            />
-          </section>
-        </div>
+        </>
       ) : null}
 
       {periodReady && activeView === "absenceMonitoring" ? (
-        <div className="hr-dashboard-grid hr-general-dashboard">
+        <>
+        <section className="hr-capitulo">
+          <header className="hr-capitulo__topo">
+            <span className="hr-capitulo__num">1</span>
+            <div>
+              <h2>Quem está faltando sem parar</h2>
+              <p className="hr-capitulo__frase">{fraseMonitoramento}</p>
+            </div>
+          </header>
+        <div className="hr-dashboard-grid hr-general-dashboard hr-capitulo--largo">
           <section className="hr-chart-panel hr-wide-chart">
             <header className="hr-chart-header">
               <div>
@@ -993,14 +1315,24 @@ export function HrControlView(props: HrControlController) {
           </section>
 
         </div>
+        </section>
+        </>
       ) : null}
 
       {periodReady && activeView === "cids" ? (
+        <section className="hr-capitulo">
+          <header className="hr-capitulo__topo">
+            <span className="hr-capitulo__num">1</span>
+            <div>
+              <h2>Por que as pessoas pegaram atestado</h2>
+              <p className="hr-capitulo__frase">{fraseCids}</p>
+            </div>
+          </header>
         <section className="hr-chart-panel hr-wide-chart hr-general-dashboard">
           <header className="hr-chart-header">
             <div>
               <h2><Stethoscope size={18} /> CIDs em atestados</h2>
-              <span>Pizza por CID registrado e lista de funcionarios por categoria</span>
+              <span>Clique numa fatia para ver quem pegou atestado com aquele CID</span>
             </div>
           </header>
           <div className="hr-cid-pie-grid">
@@ -1020,7 +1352,7 @@ export function HrControlView(props: HrControlController) {
                     <small>{formatInteger(entry.count)} registro(s): {entry.dates.map(formatDate).join(", ")}</small>
                   </article>
                 ))}
-                {!selectedCidEmployees.length ? <p className="muted">Clique em uma fatia do grafico para ver os funcionarios.</p> : null}
+                {!selectedCidEmployees.length ? <p className="muted">Clique em uma fatia do gráfico para ver os funcionários.</p> : null}
               </div>
             </aside>
           </div>
@@ -1044,6 +1376,7 @@ export function HrControlView(props: HrControlController) {
               ))}
             </div>
           ) : null}
+        </section>
         </section>
       ) : null}
     </section>

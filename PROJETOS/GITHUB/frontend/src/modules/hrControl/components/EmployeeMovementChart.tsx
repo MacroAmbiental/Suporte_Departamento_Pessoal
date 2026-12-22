@@ -11,10 +11,12 @@ const contractOptions: Array<{ value: ContractFilter; label: string }> = [
   { value: "diarist", label: employeeKindLabels.diarist },
 ];
 
+// 22/12/2026: o filtro padrão é o mês atual, e o gráfico virava um ponto só.
+// Período de um mês (ou sem período) mostra os 12 meses até a data final.
 function monthKeysForRange(startDate?: string, endDate?: string) {
-  if (!startDate || !endDate || startDate > endDate) {
+  if (!startDate || !endDate || startDate > endDate || startDate.slice(0, 7) === endDate.slice(0, 7)) {
     const months = Array.from({ length: 12 }, (_, index) => {
-      const date = new Date();
+      const date = endDate ? new Date(`${endDate.slice(0, 7)}-01T00:00:00`) : new Date();
       date.setDate(1);
       date.setMonth(date.getMonth() - 11 + index);
       return {
@@ -39,6 +41,11 @@ function monthKeysForRange(startDate?: string, endDate?: string) {
   return Array.from(months.entries()).map(([key, label]) => ({ key, label }));
 }
 
+function dismissalMonth(employee: Employee) {
+  const date = employee.registrationData?.deactivationEffectiveDate || employee.registrationData?.scheduledDeactivationDate || "";
+  return date ? date.slice(0, 7) : "";
+}
+
 export default function EmployeeMovementChart({ employees, contractFilter, startDate, endDate }: { employees: Employee[]; contractFilter?: ContractFilter; startDate?: string; endDate?: string }) {
   const [selectedContract, setSelectedContract] = useState<ContractFilter>(contractFilter ?? "all");
 
@@ -51,7 +58,8 @@ export default function EmployeeMovementChart({ employees, contractFilter, start
 
     return months.map(({ key, label }) => {
       const admitted = relevantEmployees.filter((employee) => employee.admissionDate?.startsWith(key)).length;
-      const dismissed = relevantEmployees.filter((employee) => employee.status === "terminated" && employee.updatedAt?.startsWith(key)).length;
+      // Data do desligamento (a mesma da tela de processos), não a última edição do cadastro.
+      const dismissed = relevantEmployees.filter((employee) => employee.status === "terminated" && dismissalMonth(employee) === key).length;
       const total = admitted - dismissed;
       return { key, label, admitted, dismissed, total };
     });

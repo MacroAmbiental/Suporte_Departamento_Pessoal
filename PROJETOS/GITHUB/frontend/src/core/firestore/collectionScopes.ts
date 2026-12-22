@@ -8,7 +8,9 @@ export type DomainCollectionName = keyof DomainSnapshot;
  */
 type EmployeeTabScreen = "employeeProcesses" | "dismissed" | "salaryTable" | "workJourney";
 const baseScopes: Record<Exclude<AppScreen, EmployeeTabScreen>, DomainCollectionName[]> = {
-  dashboard: ["customModules"],
+  // Painel (22/12/2026): alertas abertos usam a mesma conta das Notificações.
+  // Feriados do ponto (timekeepingColumns): faltas no mesmo critério do Controle RH.
+  dashboard: ["customModules", "companies", "employees", "employeeDocuments", "documentAlerts", "timekeepingColumns"],
   companies: [
     "companies",
     "companyGroups",

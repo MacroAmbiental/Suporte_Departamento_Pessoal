@@ -803,6 +803,47 @@ export async function deleteEmployeeTimeRecords(employeeId: string, startDate: s
   return removed;
 }
 
+// 23/12/2026 (pedido da Sofia): ao trocar a equipe real no cadastro, os dias de ponto já salvos
+// a partir da data da troca passam para a equipe nova. A equipe do dia só muda onde ela era a
+// equipe antiga (ou vazia): quem foi emprestado para outra equipe naquele dia continua como estava.
+export async function applyRealTeamChangeFromDate(
+  employeeId: string,
+  previousTeamId: string,
+  nextTeamId: string,
+  nextTeamName: string,
+  fromDate: string,
+): Promise<number> {
+  const db = firestore;
+  if (!db || !employeeId || !fromDate || previousTeamId === nextTeamId) return 0;
+  const tables = await getDocs(query(collection(db, "timekeepingDayTables"), where("date", ">=", fromDate)));
+  const dates = [...new Set(tables.docs.map((item) => String(item.data()?.date || "")).filter(Boolean))].sort();
+  const now = new Date().toISOString();
+  const changed: TimeRecord[] = [];
+  for (let index = 0; index < dates.length; index += 31) {
+    const slice = dates.slice(index, index + 31);
+    const snapshots = await Promise.all(slice.map((date) => getDoc(
+      doc(db, TIME_RECORDS_COLLECTION, safeIdPart(date), EMPLOYEE_POINTS_SUBCOLLECTION, employeePointDocumentId({ employeeId })),
+    )));
+    const batch = writeBatch(db);
+    let count = 0;
+    snapshots.forEach((snapshot, i) => {
+      if (!snapshot.exists()) return;
+      const current = snapshot.data() as TimeRecord;
+      const dayTeamId = String(current.dayTeamId || "");
+      const followsRealTeam = !dayTeamId || dayTeamId === previousTeamId;
+      const patch: Partial<TimeRecord> = { realTeamId: nextTeamId, realTeamName: nextTeamName, updatedAt: now };
+      if (followsRealTeam) Object.assign(patch, { dayTeamId: nextTeamId, dayTeamName: nextTeamName });
+      batch.set(snapshot.ref, patch, { merge: true });
+      batch.set(doc(db, TIME_RECORDS_COLLECTION, safeIdPart(slice[i])), { updatedAt: now }, { merge: true });
+      changed.push({ ...current, ...patch } as TimeRecord);
+      count += 1;
+    });
+    if (count) await batch.commit();
+  }
+  patchCachedTimeRecords(changed);
+  return changed.length;
+}
+
 export async function saveTimeRecordDayManifest(date: string, manifest: Record<string, unknown>) {
   const db = firestore;
   if (!db || !date) return;

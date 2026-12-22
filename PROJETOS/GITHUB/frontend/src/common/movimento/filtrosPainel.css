@@ -1,0 +1,201 @@
+/* Painel de filtros no padrão novo (22/12/2026), usado em Funcionários e
+   Controle de ponto: busca no topo e linhas com nome e colunas alinhadas.
+   6 colunas por padrão; .filtros-func--5 para 5. */
+.filters-panel.filtros-func {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  padding: 18px 20px;
+}
+
+.filtros-func__topo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.filtros-func__busca {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+
+.filtros-func__busca svg {
+  position: absolute;
+  left: 16px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.filters-panel .filtros-func__busca input {
+  min-height: 46px;
+  padding: 0 16px 0 46px;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 500;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.filters-panel .filtros-func__busca input:focus {
+  border-color: #2c9bd7;
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(44, 155, 215, 0.16);
+}
+
+.filters-panel .btn.filtros-func__limpar {
+  flex-shrink: 0;
+  min-height: 46px;
+  padding: 0 16px;
+  border-radius: 12px;
+  font-weight: 700;
+}
+
+.btn.filtros-func__limpar.is-ativo {
+  border-color: rgba(245, 48, 54, 0.4);
+  color: color-mix(in srgb, #c62a30 var(--ink-keep), #ff9a9e);
+}
+
+.filtros-func__qtd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #f53036;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.filtros-func__grupo {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  align-items: center;
+  gap: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.filtros-func__rotulo {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.filtros-func__campos {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+/* Aniversário: na linha da busca, o tipo e o valor lado a lado */
+.filtros-func__aniversario {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: 210px 170px;
+  gap: 8px;
+}
+
+.filters-panel .filtros-func__aniversario select,
+.filters-panel .filtros-func__aniversario input {
+  min-height: 46px;
+  border-radius: 12px;
+  font-weight: 600;
+}
+
+/* Compacto (Controle de ponto): menos respiro, 9 filtros numa linha */
+.filters-panel.filtros-func--compacto {
+  gap: 10px;
+  padding: 12px 14px;
+}
+.filtros-func--compacto > .filtros-func__campos {
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 8px;
+}
+.filters-panel.filtros-func--compacto .filtros-func__busca input,
+.filters-panel.filtros-func--compacto .btn.filtros-func__limpar,
+.filters-panel.filtros-func--compacto .btn.filtros-func__colunas {
+  min-height: 40px;
+}
+.filters-panel.filtros-func--compacto .filtros-func__dia input {
+  min-height: 38px;
+}
+@media (max-width: 1500px) {
+  .filtros-func--compacto > .filtros-func__campos {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+/* Dia do ponto: campo de data com rótulo, na linha da busca */
+.filtros-func__dia {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.filtros-func__dia:focus-within {
+  border-color: #2c9bd7;
+  box-shadow: 0 0 0 3px rgba(44, 155, 215, 0.16);
+}
+
+.filters-panel .filtros-func__dia input {
+  width: 160px;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: normal;
+  text-transform: none;
+  box-shadow: none;
+  outline: none;
+}
+
+.filters-panel .btn.filtros-func__colunas {
+  flex-shrink: 0;
+  min-height: 46px;
+  border-radius: 12px;
+}
+
+@media (max-width: 1280px) {
+  .filtros-func__campos {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .filtros-func--compacto > .filtros-func__campos {
+    grid-template-columns: 1fr 1fr;
+  }
+  .filtros-func__topo {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .filtros-func__grupo {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .filtros-func__aniversario {
+    grid-template-columns: 1fr 1fr;
+  }
+  .filtros-func__campos {
+    grid-template-columns: 1fr 1fr;
+  }
+}

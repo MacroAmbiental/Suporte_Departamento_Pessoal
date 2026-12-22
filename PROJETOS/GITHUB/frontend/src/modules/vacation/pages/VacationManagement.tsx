@@ -35,6 +35,9 @@ import { sincronizarAfastamentoSecullum } from "@/modules/afastados/data/afastam
 import { INICIO_JUSTIFICATIVAS_SECULLUM } from "@/modules/timekeeping/services/secullumTechnicalAuth";
 import { pointSettingsForCompany } from "@/modules/benefits/calculation/benefitCalculation";
 import { vacationStartBlockReason, weeklyRestLabel, weeklyRestWeekdays } from "@/modules/vacation/utils/vacationStartRule";
+import { NumeroGiratorio } from "@/common/movimento/NumeroGiratorio";
+import { avisar } from "@/common/movimento/avisos";
+import { informar, perguntar } from "@/common/movimento/perguntas";
 
 // Gozo das férias vai para o Secullum como afastamento FÉRIAS (o DP é a fonte da verdade).
 const cpfDigits = (cpf?: string) => {
@@ -270,7 +273,7 @@ export default function VacationManagement() {
 <div class="foot">Relatório gerado pelo sistema de Gestão da Macro Ambiental.</div></body></html>`;
     const w = window.open("", "_blank");
     if (!w) {
-      window.alert("Permita pop-ups para gerar o relatório de programação.");
+      avisar({ tipo: "erro", titulo: "A impressão não abriu.", texto: "Libere as janelas novas (pop-ups) para este site." });
       return;
     }
     w.document.write(html);
@@ -317,7 +320,7 @@ export default function VacationManagement() {
           </select>
         </label>
         {can("vacation", "edit") ? (
-          <button className="btn btn-secondary" type="button" onClick={() => setImportOpen(true)} style={{ whiteSpace: "nowrap" }}>
+          <button className="btn btn-secondary" type="button" data-tour="ferias-importar" onClick={() => setImportOpen(true)} style={{ whiteSpace: "nowrap" }}>
             <FileUp size={16} /> Importar relatório da contabilidade
           </button>
         ) : null}
@@ -327,7 +330,7 @@ export default function VacationManagement() {
         </div>
       </header>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12, margin: "16px 0 16px" }}>
+      <div data-tour="ferias-cartoes" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12, margin: "16px 0 16px" }}>
         {cardOrder.map((card) => {
           const active = activeCard === card.key;
           return (
@@ -347,8 +350,8 @@ export default function VacationManagement() {
                 transition: "border-color .15s, box-shadow .15s",
               }}
             >
-              <div style={{ fontSize: 26, fontWeight: 800, color: card.color, lineHeight: 1 }}>
-                {counts[card.key] ?? 0}
+              <div className="numero-destaque" style={{ fontSize: 26, fontWeight: 800, color: card.color, lineHeight: 1 }}>
+                <NumeroGiratorio valor={counts[card.key] ?? 0} />
               </div>
               <div style={{ fontSize: 13, fontWeight: 600, color: card.color, marginTop: 6 }}>{card.label}</div>
               {card.sub ? (
@@ -362,12 +365,12 @@ export default function VacationManagement() {
       {!pointLeave ? (
         <p style={{ margin: "-6px 0 12px", fontSize: 12, color: pointLeaveError ? "color-mix(in srgb, #b91c1c var(--ink-keep), #e5e7eb)" : "var(--text-muted)" }}>
           {pointLeaveError
-            ? "Não foi possível carregar faltas e afastamentos do ponto — situação calculada sem eles."
+            ? "Não foi possível carregar faltas e afastamentos do ponto. A situação foi calculada sem eles."
             : "Carregando faltas e afastamentos do ponto…"}
         </p>
       ) : null}
 
-      <div className="panel" style={{ borderRadius: 14, overflow: "hidden", border: "1px solid var(--border)" }}>
+      <div className="panel" data-tour="ferias-lista" style={{ borderRadius: 14, overflow: "hidden", border: "1px solid var(--border)" }}>
         {loading ? (
           <div style={{ padding: 24, color: "var(--text-muted)" }}>Carregando férias…</div>
         ) : filteredRows.length === 0 ? (
@@ -750,7 +753,7 @@ function VacationEditorModal({
 <div class="foot">Dias de direito conforme art. 130 da CLT (faltas injustificadas no período aquisitivo). Pendentes = dias de direito − gozados − vendidos. Relatório gerado pelo sistema de Gestão da Macro Ambiental.</div></body></html>`;
     const w = window.open("", "_blank");
     if (!w) {
-      window.alert("Permita pop-ups para gerar a ficha de férias.");
+      avisar({ tipo: "erro", titulo: "A impressão não abriu.", texto: "Libere as janelas novas (pop-ups) para este site." });
       return;
     }
     w.document.write(html);
@@ -871,10 +874,13 @@ function VacationEditorModal({
       const manualChanged = existing?.secullum === "manual" && (existing.startDate !== start || existing.endDate !== end);
       resetForm();
       await onSaved();
-      window.alert(
-        (wasEditing ? "Alterações salvas com sucesso!" : "Férias registradas com sucesso!") +
-        (manualChanged ? " Estas férias foram lançadas à mão no Secullum: ajuste lá também, no cadastro ativo." : ""),
-      );
+      avisar({ titulo: wasEditing ? "Alterações salvas." : "Férias registradas." });
+      if (manualChanged) {
+        void informar({
+          titulo: "Ajuste no Secullum também.",
+          texto: "As férias foram salvas aqui, mas lá elas foram lançadas à mão. Altere no cadastro ativo.",
+        });
+      }
     } catch (e) {
       const message = e instanceof Error ? e.message : "Falha ao salvar as férias.";
       setError(message);
@@ -885,7 +891,7 @@ function VacationEditorModal({
   }
 
   async function handleDelete(id: string) {
-    if (!window.confirm("Excluir este registro de férias?")) return;
+    if (!(await perguntar({ titulo: "Excluir estas férias?", confirmar: "Excluir", perigo: true }))) return;
     setBusy(true);
     setError("");
     try {
@@ -897,7 +903,7 @@ function VacationEditorModal({
       await deleteVacation(id);
       await onSaved();
       if (vacation?.secullum === "manual") {
-        window.alert("Férias excluídas do sistema. Elas foram lançadas à mão no Secullum: exclua lá também, no cadastro ativo.");
+        void informar({ titulo: "Exclua no Secullum também.", texto: "Saíram daqui, mas lá foram lançadas à mão. Apague no cadastro ativo." });
       }
     } catch (e) {
       setError(`Não foi possível excluir: ${e instanceof Error ? e.message : String(e)}`);
@@ -964,7 +970,7 @@ function VacationEditorModal({
         ) : null}
         {baseline && admissionConflict ? (
           <div className="vacation-admission-conflict" role="alert">
-            <strong>Admissão no cadastro diferente da contabilidade — as férias seguem o relatório</strong>
+            <strong>Admissão no cadastro diferente da contabilidade. As férias seguem o relatório</strong>
             <span>
               Cadastro: {formatDate(admission)} · Relatório: {baseline.reportAdmissionISO ? formatDate(baseline.reportAdmissionISO) : `primeiro período começa em ${formatDate(reportFirstStart)}`}.
             </span>
@@ -1031,7 +1037,7 @@ function VacationEditorModal({
             ) : null}
 
             <div style={{ marginTop: 12, padding: "10px 12px", border: "1px dashed var(--border)", borderRadius: 10 }}>
-              <div style={{ fontSize: 13, fontWeight: 600, color: "var(--text)", marginBottom: 6 }}>Férias vendidas (abono) — período</div>
+              <div style={{ fontSize: 13, fontWeight: 600, color: "var(--text)", marginBottom: 6 }}>Período das férias vendidas (abono)</div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                 <label style={{ fontSize: 13, color: "var(--text-muted)" }}>
                   Início da venda
@@ -1064,7 +1070,7 @@ function VacationEditorModal({
                   {start && end ? ` (${formatDate(start)} a ${formatDate(end)})` : ""}. Depois registre aqui sem enviar ao Secullum.
                 </div>
                 <button className="btn btn-secondary" type="button" data-testid="vacation-save-manual" style={{ marginTop: 8 }} onClick={() => void handleSave(true)} disabled={busy}>
-                  Já lancei no Secullum — registrar só no sistema
+                  Já lancei no Secullum, registrar só no sistema
                 </button>
               </div>
             ) : null}
@@ -1087,7 +1093,7 @@ function VacationEditorModal({
 
         <div style={{ marginTop: 22 }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8, gap: 8, flexWrap: "wrap" }}>
-            <h4 style={{ fontSize: 14, color: "var(--text)", margin: 0 }}>Períodos aquisitivos (CLT — art. 130)</h4>
+            <h4 style={{ fontSize: 14, color: "var(--text)", margin: 0 }}>Períodos aquisitivos (CLT, art. 130)</h4>
             <button
               className="btn btn-secondary"
               data-testid="vacation-print-employee"
@@ -1099,7 +1105,7 @@ function VacationEditorModal({
           </div>
           {!employee.admissionDate ? (
             <div style={{ padding: 12, color: "color-mix(in srgb, #b45309 var(--ink-keep), #e5e7eb)", fontSize: 13 }}>
-              Sem data de admissão cadastrada — não é possível calcular os períodos aquisitivos.
+              Sem data de admissão cadastrada. Sem ela não dá para calcular os períodos aquisitivos.
             </div>
           ) : (
             <div style={{ border: "1px solid var(--border)", borderRadius: 10, overflowX: "auto" }}>

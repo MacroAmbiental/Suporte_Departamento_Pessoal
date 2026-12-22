@@ -279,7 +279,7 @@ export default function TalentBank() {
       <div className="page-header">
         <div>
           <h1 className="page-title">Banco de talentos</h1>
-          <p className="page-subtitle">Tabela ampla customizável com selects por coluna e rascunho automático de contratação.</p>
+          <p className="page-subtitle">Os candidatos numa tabela que você monta do seu jeito. Ao contratar, o rascunho do cadastro é criado sozinho.</p>
         </div>
         <button className="btn btn-ghost" type="button" onClick={() => setOptionsModalOpen(true)}><Settings2 size={17} /> Configurar selects</button>
       </div>

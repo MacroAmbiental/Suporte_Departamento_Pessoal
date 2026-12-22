@@ -77,11 +77,13 @@ import {
   type ResultadoJustificativaSecullum,
 } from "@/modules/timekeeping/services/secullumTechnicalAuth";
 import { exigirSessaoServidor } from "@/services/firebaseSession";
-import ClearFiltersButton from "../../../common/components/ClearFiltersButton";
+import "@/common/movimento/filtrosPainel.css";
 import ConfirmModal from "@/common/components/ConfirmModal";
 import type { DeleteImpact } from "@/common/components/DeleteImpactModal";
 import { buildDomainDeletionImpact } from "@/common/utils/deletionImpact";
 import MultiSelect from "../../../common/components/MultiSelect";
+import DayTeamPeriodModal from "../components/DayTeamPeriodModal";
+import { dayTeamFromPeriods, useDayTeamPeriods } from "../data/dayTeamPeriods";
 import TimekeepingPagination from "@/modules/timekeeping/components/TimekeepingPagination";
 import { columnTotalKind, hoursToMinutes, parseNumber, type TotalKind } from "@/modules/timekeeping/utils/periodTotals";
 import TimekeepingPeriodView, { type PeriodRow } from "@/modules/timekeeping/components/TimekeepingPeriodView";
@@ -107,6 +109,8 @@ import { badgeClass, labelStatus, todayISO } from "@/utils/format";
 import { isInExperience, processModalities, terminationModes } from "@/modules/employeeProcesses/utils/experience";
 import { employeeLeaveEntryForDate, readLeavePeriods } from "@/modules/employeeProcesses/utils/leavePeriods";
 import { teamsNamedOn } from "@/common/utils/teamNameHistory";
+import { avisar } from "@/common/movimento/avisos";
+import { informar, perguntar, resumirLista } from "@/common/movimento/perguntas";
 
 const fallbackStatuses: AttendanceStatus[] = [
   "present",
@@ -1404,12 +1408,12 @@ const SECULLUM_ORIGIN_COLORS: Record<SecullumOriginCode, string> = {
 };
 
 const SECULLUM_ORIGIN_LABELS: Record<SecullumOriginCode, string> = {
-  celular: "Secullum — Celular",
-  computador: "Secullum — Computador",
-  manual: "Secullum — Manual",
-  automatico: "Secullum — Automático",
+  celular: "Secullum pelo celular",
+  computador: "Secullum pelo computador",
+  manual: "Secullum manual",
+  automatico: "Secullum automático",
   api: "Registrado no Secullum via Macro Ambiental",
-  secullum: "Secullum — origem não identificada",
+  secullum: "Secullum, origem não identificada",
 };
 
 type TeamSchedulePunches = { ent1: string; sai1: string; ent2: string; sai2: string };
@@ -2137,7 +2141,8 @@ function createBaseDisplayRecord(
     subsectorName: existing?.subsectorName,
     realTeamId: existing?.realTeamId || employee.teamId || "",
     realTeamName: existing?.realTeamName,
-    dayTeamId: existing?.dayTeamId ?? employee.teamId ?? "",
+    // Sem ponto salvo: vale o período de "Equipe do dia por período", se houver.
+    dayTeamId: existing?.dayTeamId ?? dayTeamFromPeriods(employee.id, date) ?? employee.teamId ?? "",
     dayTeamName: existing?.dayTeamName,
     usefulHours: displayedUsefulHours,
     baseHours: displayedBaseHours,
@@ -2212,9 +2217,13 @@ export default function Timekeeping() {
     }),
     [data.teams, data.companyGroupUnits, data.companyGroupUnitLinks, data.companyGroupEmployeeAssignments, data.companyGroupCompanies],
   );
+  // Períodos de equipe do dia: quando mudam, as linhas sem ponto salvo são remontadas.
+  const dayTeamPeriods = useDayTeamPeriods();
+  const [dayTeamPeriodModalOpen, setDayTeamPeriodModalOpen] = useState(false);
   const createDisplayRecord = useCallback((employee: Employee, date: string, existing?: TimeRecord, settings: CalculationSettings = defaultCalculationSettings) => {
     return createBaseDisplayRecord({ ...employee, teamId: employeeTeamId(employee) }, date, existing, settings);
-  }, [employeeTeamId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [employeeTeamId, dayTeamPeriods]);
 
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 15;
@@ -2417,19 +2426,13 @@ export default function Timekeeping() {
     setCurrentPage(1);
   }, [columnFilters]);
 
-  const hasActiveFilters = Boolean(
-    filters.companyIds.length ||
-    filters.departmentIds.length ||
-    filters.sectorIds.length ||
-    filters.realTeamIds.length ||
-    filters.dayTeamIds.length ||
-    filters.employeeIds.length ||
-    filters.cpfValues.length ||
-    filters.statuses.length ||
-    filters.terminationModes?.length ||
-    filters.search ||
-    filters.date !== todayISO(),
-  );
+  // Quantos filtros estão ligados (botão Limpar filtros). Dia diferente de hoje conta.
+  const activeFilterCount = [
+    filters.companyIds.length, filters.departmentIds.length, filters.sectorIds.length,
+    filters.realTeamIds.length, filters.dayTeamIds.length, filters.employeeIds.length,
+    filters.cpfValues.length, filters.statuses.length, filters.terminationModes?.length,
+    filters.search.trim(), filters.date !== todayISO(),
+  ].filter(Boolean).length;
 
   const settingsColumn = useMemo(() => {
     const companyId = filters.companyIds[0] || "";
@@ -2734,9 +2737,7 @@ export default function Timekeeping() {
       setTeamScheduleModalOpen(false);
     } catch (error) {
       console.error("Não foi possível aplicar os horários da equipe.", error);
-      window.alert(
-        "Não foi possível aplicar os horários da equipe. Tente novamente.",
-      );
+      avisar({ tipo: "erro", titulo: "Horários da equipe não aplicados.", texto: "Tente de novo." });
     } finally {
       setApplyingTeamSchedule(false);
     }
@@ -4017,22 +4018,16 @@ export default function Timekeeping() {
 
   function runSecullumBatch() {
     if (tableLocked) {
-      window.alert(
-        "Libere a tabela (modo edição) para aplicar os dados do Secullum em lote.",
-      );
+      avisar({ tipo: "alerta", titulo: "Libere a tabela para editar", texto: "antes de aplicar os dados do Secullum." });
       return;
     }
     if (secullumStatus !== "ok") {
-      window.alert(
-        "Os dados do Secullum ainda não foram carregados para este dia. Clique em \"Atualizar Secullum\" e tente novamente.",
-      );
+      avisar({ tipo: "alerta", titulo: "O Secullum ainda não carregou este dia.", texto: "Clique em \"Atualizar Secullum\" e tente de novo." });
       return;
     }
     const items = buildSecullumBatch();
     if (!items.length) {
-      window.alert(
-        "Nenhuma alteração encontrada entre o Secullum e o banco de dados para este dia.",
-      );
+      avisar({ tipo: "info", titulo: "Nada para aplicar.", texto: "O Secullum e o sistema já estão iguais neste dia." });
       return;
     }
     setSecullumBatch(items);
@@ -4118,7 +4113,7 @@ export default function Timekeeping() {
   async function resendDayJustificativas() {
     if (!user || busy) return;
     if (Object.keys(draftRecordsByEmployeeId).length) {
-      window.alert("Salve o dia antes de reenviar ao Secullum.");
+      avisar({ tipo: "alerta", titulo: "Salve o dia antes", texto: "de reenviar ao Secullum." });
       return;
     }
     const itens = Array.from(timeRecordByEmployeeDate.values()).flatMap((record) => {
@@ -4136,15 +4131,16 @@ export default function Timekeeping() {
       return [{ employeeName: employee?.name || record.employeeName || cpf, cpf, status: record.status, justificativa, grupos }];
     });
     if (!itens.length) {
-      window.alert("Nenhuma Folga, Falta confirmada, Atestado, Férias ou Afastado salvo neste dia para enviar ao Secullum.");
+      avisar({ tipo: "info", titulo: "Nada para enviar ao Secullum.", texto: "Este dia não tem folga, falta confirmada, atestado, férias ou afastamento salvo." });
       return;
     }
-    const confirmed = window.confirm(
-      `Reenviar ${itens.length} justificativa(s) deste dia ao Secullum?\n\n` +
-      itens.slice(0, 10).map((item) => `${item.employeeName}: ${item.justificativa}`).join("\n") +
-      (itens.length > 10 ? `\n... e mais ${itens.length - 10}` : "") +
-      "\n\nO que já estiver lançado no Secullum é mantido; horário batido não é alterado."
-    );
+    const confirmed = await perguntar({
+      titulo: "Reenviar ao Secullum?",
+      texto: `${itens.length} justificativa(s) deste dia:`,
+      lista: resumirLista(itens.map((item) => `${item.employeeName}: ${item.justificativa}`)),
+      rodape: "O que já está no Secullum continua lá. Horário batido não muda.",
+      confirmar: "Reenviar",
+    });
     if (!confirmed) return;
     setBusy(true);
     try {
@@ -4162,16 +4158,18 @@ export default function Timekeeping() {
       const pendencias = resultados.flatMap((r) => [
         ...(r.erro ? [`${nome(r.cpf)}: recusado (${r.erro})`] : []),
         ...(r.semRegistro ? [`${nome(r.cpf)}: não encontrado no cartão ponto do Secullum nesse dia`] : []),
-        ...(r.outroCadastro ? [`${nome(r.cpf)}: recontratado (mais de um cadastro no Secullum) — lance a justificativa à mão no cadastro ativo`] : []),
+        ...(r.outroCadastro ? [`${nome(r.cpf)}: recontratado, tem mais de um cadastro no Secullum. Lance a justificativa à mão no cadastro ativo`] : []),
         ...r.conflitos.map((c) => `${nome(r.cpf)}: ${c.grupo}ª metade já tem "${c.valor}" no Secullum, não foi alterada`),
         ...(r.conferido === false ? [`${nome(r.cpf)}: enviado, mas não apareceu na conferência`] : []),
       ]);
-      window.alert(
-        `Secullum atualizado.\n\nEnviadas agora: ${enviados.length}\nJá estavam lançadas: ${jaEstavam.length}` +
-        (pendencias.length ? `\n\nConfira no Secullum:\n${pendencias.join("\n")}` : ""),
-      );
+      const resumo = `${enviados.length} enviada(s) agora, ${jaEstavam.length} já estava(m) lá.`;
+      if (pendencias.length) {
+        void informar({ titulo: "Secullum atualizado. Confira estes lá:", texto: resumo, lista: pendencias });
+      } else {
+        avisar({ titulo: "Secullum atualizado.", texto: resumo });
+      }
     } catch (error) {
-      window.alert(`Não foi possível reenviar ao Secullum.\n\n${error instanceof Error ? error.message : String(error)}`);
+      avisar({ tipo: "erro", titulo: "Não foi possível reenviar ao Secullum.", texto: error instanceof Error ? error.message : String(error) });
     } finally {
       setBusy(false);
     }
@@ -4225,7 +4223,7 @@ export default function Timekeeping() {
           if (!editedNeutro && !editedCompensado) continue;
           if (!employee) throw new Error("Funcionario editado nao encontrado. Nenhum registro foi salvo.");
           const cpf = secullumOnlyDigits(employee.cpf);
-          if (cpf.length !== 11) throw new Error(`CPF de ${employee.name} indisponivel. Nenhum registro foi salvo.`);
+          if (cpf.length !== 11) throw new Error(`CPF de ${employee.name} indisponível. Nenhum registro foi salvo.`);
           let remote = remoteByCpf.get(cpf);
           if (!remote || typeof remote.neutro !== "boolean" || typeof remote.compensado !== "boolean") {
             // Consulta pontual, somente leitura, para datas futuras / sem batidas.
@@ -4237,7 +4235,7 @@ export default function Timekeeping() {
             const flags = await consultarFlags({ data: filters.date, cpfs: [cpf] });
             const encontrado = flags.data.resultados?.find((item) => item.cpfDigits === cpf && item.encontrado === true);
             if (!encontrado || typeof encontrado.neutro !== "boolean" || typeof encontrado.compensado !== "boolean") {
-              throw new Error(`Nao foi possivel conferir Neutro/Compensado de ${employee.name} no Secullum. Nenhum registro foi salvo.`);
+              throw new Error(`Não foi possível conferir Neutro/Compensado de ${employee.name} no Secullum. Nenhum registro foi salvo.`);
             }
             remote = { neutro: encontrado.neutro, compensado: encontrado.compensado };
           }
@@ -4248,13 +4246,15 @@ export default function Timekeeping() {
           }
         }
         if (changes.length) {
-          const confirmed = window.confirm(
-            `Atualizar ${changes.length} funcionário(s) no Secullum antes de salvar no Firestore?\n\n` +
-            changes.slice(0, 10).map((c) =>
-              `${c.employeeName}: Neutro=${c.neutro ? "Sim" : "Não"}, Compensado=${c.compensado ? "Sim" : "Não"}`
-            ).join("\n") +
-            "\n\nSe a integração falhar, o dia não será salvo no Firestore."
-          );
+          const confirmed = await perguntar({
+            titulo: "Atualizar no Secullum antes de salvar?",
+            texto: `Neutro e Compensado de ${changes.length} funcionário(s):`,
+            lista: resumirLista(changes.map((c) =>
+              `${c.employeeName}: Neutro ${c.neutro ? "Sim" : "Não"}, Compensado ${c.compensado ? "Sim" : "Não"}`
+            )),
+            rodape: "Se o Secullum falhar, o dia não é salvo.",
+            confirmar: "Atualizar e salvar",
+          });
           if (!confirmed) return;
           flagChanges = changes;
         }
@@ -4290,11 +4290,11 @@ export default function Timekeeping() {
       });
       const longas = observacaoChanges.filter((c) => (c.campos.observacao?.length ?? 0) > 255);
       if (longas.length) {
-        window.alert(
-          "Observação maior que 255 caracteres (limite do Secullum):\n\n" +
-          longas.map((c) => `${c.employeeName}: ${c.campos.observacao?.length} caracteres`).join("\n") +
-          "\n\nEncurte e salve de novo. O dia não foi salvo."
-        );
+        void informar({
+          titulo: "Observação longa demais.",
+          texto: "O Secullum aceita até 255 letras. Encurte e salve de novo. O dia não foi salvo.",
+          lista: longas.map((c) => `${c.employeeName}: ${c.campos.observacao?.length} letras`),
+        });
         return;
       }
       if (observacaoChanges.length) {
@@ -4305,12 +4305,13 @@ export default function Timekeeping() {
           campos.ajuste === undefined ? "" : campos.ajuste ? `ajuste +${campos.ajuste}` : "apagar ajuste",
           campos.abono === undefined ? "" : campos.abono ? `abono ${campos.abono}` : "apagar abono",
         ].filter(Boolean).join(", ");
-        const confirmed = window.confirm(
-          `Atualizar observação/ajuste/abono de ${observacaoChanges.length} funcionário(s) no Secullum antes de salvar o dia?\n\n` +
-          observacaoChanges.slice(0, 10).map((c) => `${c.employeeName}: ${descreverCampos(c.campos)}`).join("\n") +
-          (observacaoChanges.length > 10 ? `\n... e mais ${observacaoChanges.length - 10}` : "") +
-          "\n\nSe o Secullum recusar, o dia não será salvo."
-        );
+        const confirmed = await perguntar({
+          titulo: "Mandar observação, ajuste e abono ao Secullum?",
+          texto: `${observacaoChanges.length} funcionário(s), antes de salvar o dia:`,
+          lista: resumirLista(observacaoChanges.map((c) => `${c.employeeName}: ${descreverCampos(c.campos)}`)),
+          rodape: "Se o Secullum recusar, o dia não é salvo.",
+          confirmar: "Mandar e salvar",
+        });
         if (!confirmed) return;
       }
 
@@ -4349,12 +4350,13 @@ export default function Timekeeping() {
           if (!j.justificativaAnterior) return `${j.employeeName}: ${nova}`;
           return nova ? `${j.employeeName}: ${j.justificativaAnterior} → ${nova}` : `${j.employeeName}: tirar ${j.justificativaAnterior}`;
         };
-        const confirmed = window.confirm(
-          `Atualizar ${justificativas.length} justificativa(s) no Secullum antes de salvar o dia?\n\n` +
-          justificativas.slice(0, 10).map(linha).join("\n") +
-          (justificativas.length > 10 ? `\n... e mais ${justificativas.length - 10}` : "") +
-          "\n\nSe o Secullum recusar, o dia não será salvo."
-        );
+        const confirmed = await perguntar({
+          titulo: "Mandar as justificativas ao Secullum?",
+          texto: `${justificativas.length} justificativa(s), antes de salvar o dia:`,
+          lista: resumirLista(justificativas.map(linha)),
+          rodape: "Se o Secullum recusar, o dia não é salvo.",
+          confirmar: "Mandar e salvar",
+        });
         if (!confirmed) return;
         const nomePorCpf = new Map(justificativas.map((j) => [j.cpf, j.employeeName]));
         let resultados;
@@ -4364,29 +4366,29 @@ export default function Timekeeping() {
             itens: justificativas.map(({ cpf, status, anterior, grupos }) => ({ cpf, status, anterior, grupos })),
           });
         } catch (error) {
-          window.alert(`Não foi possível atualizar as justificativas no Secullum.\n\n${error instanceof Error ? error.message : String(error)}\n\nO dia não foi salvo.`);
+          avisar({ tipo: "erro", titulo: "Justificativas não atualizadas no Secullum.", texto: `O dia não foi salvo. ${error instanceof Error ? error.message : String(error)}` });
           return;
         }
         const recusados = resultados.filter((r) => r.erro);
         if (recusados.length) {
-          window.alert(
-            "O Secullum recusou:\n\n" +
-            recusados.map((r) => `${nomePorCpf.get(r.cpf) || r.cpf}: ${r.erro}`).join("\n") +
-            "\n\nO dia não foi salvo. Ao tentar de novo, o que já foi lançado não é repetido."
-          );
+          void informar({
+            titulo: "O Secullum recusou.",
+            lista: recusados.map((r) => `${nomePorCpf.get(r.cpf) || r.cpf}: ${r.erro}`),
+            rodape: "O dia não foi salvo. Na próxima tentativa, o que já entrou não se repete.",
+          });
           return;
         }
         const avisos = resultados.flatMap((r) => {
           const nome = nomePorCpf.get(r.cpf) || r.cpf;
           return [
             ...(r.semRegistro ? [`${nome}: não encontrado no cartão ponto do Secullum nesse dia`] : []),
-            ...(r.outroCadastro ? [`${nome}: recontratado (mais de um cadastro no Secullum) — lance a justificativa à mão no cadastro ativo`] : []),
+            ...(r.outroCadastro ? [`${nome}: recontratado, tem mais de um cadastro no Secullum. Lance a justificativa à mão no cadastro ativo`] : []),
             ...r.conflitos.map((c) => `${nome}: ${c.grupo}ª metade já tem "${c.valor}" no Secullum, não foi alterada`),
             ...(r.conferido === false ? [`${nome}: enviado, mas não apareceu na conferência`] : []),
           ];
         });
         if (avisos.length) {
-          window.alert(`O dia será salvo, mas confira no Secullum:\n\n${avisos.join("\n")}`);
+          void informar({ titulo: "Confira no Secullum", texto: "O dia vai ser salvo, mas estes ficaram pendentes lá:", lista: avisos });
         }
       }
       // Neutro/Compensado por último (ver flagChanges acima).
@@ -4402,7 +4404,7 @@ export default function Timekeeping() {
           // Sessão/permissão: nada foi enviado ao Secullum, mostra o motivo como veio.
           if (error instanceof Error && (error.message.includes("Sessão expirada") || error.message.includes("Sem permissão") || error.message.includes("Usuário inativo"))) throw error;
           throw new Error(`Não foi possível confirmar a gravação no Secullum de ${change.employeeName}. ` +
-            "Confira o registro no Secullum antes de tentar novamente; não houve salvamento no Firestore." +
+            "Confira o registro no Secullum antes de tentar novamente. Nada foi salvo no sistema." +
             `\n\nMotivo: ${error instanceof Error ? error.message : String(error)}`);
         }
         if (result.data.ok !== true || result.data.flagsPersistidas !== true ||
@@ -4525,7 +4527,7 @@ export default function Timekeeping() {
     } catch (error) {
       // As conferências do Secullum param o salvamento com uma mensagem; sem
       // isto ela sumia e o dia simplesmente não salvava.
-      window.alert(error instanceof Error ? error.message : String(error));
+      avisar({ tipo: "erro", titulo: "Não foi possível salvar o dia.", texto: error instanceof Error ? error.message : String(error) });
     } finally {
       setBusy(false);
     }
@@ -4973,7 +4975,7 @@ export default function Timekeeping() {
         imported.hasManualRecord = recordHasManualPoint(existing);
         imported.warning = [
           buildSecullumWarning(imported),
-          terminatedOnDate && !imported.terminated ? "Consta desligado no cadastro — conferir" : "",
+          terminatedOnDate && !imported.terminated ? "Consta desligado no cadastro. Conferir" : "",
         ].filter(Boolean).join(" | ");
 
         return imported;
@@ -5003,7 +5005,7 @@ export default function Timekeeping() {
 
   function confirmImportSecullumRows() {
     if (secullumImportError) {
-      window.alert(secullumImportError);
+      avisar({ tipo: "erro", titulo: "Importação do Secullum falhou.", texto: secullumImportError });
       return;
     }
 
@@ -5026,9 +5028,7 @@ export default function Timekeeping() {
     );
 
     if (!importableRows.length) {
-      window.alert(
-        "Nenhuma linha disponível para importar. Os registros encontrados já possuem lançamento manual, são de funcionários desligados, não têm funcionário correspondente ou estão sem data válida.",
-      );
+      avisar({ tipo: "info", titulo: "Nada para importar.", texto: "As linhas encontradas já têm lançamento manual, são de desligados, não têm funcionário no sistema ou estão sem data válida." });
       return;
     }
 
@@ -5133,7 +5133,7 @@ export default function Timekeeping() {
           source: "seculum",
           functionName: employee.role || employee.position || "",
           realTeamId: employeeTeamId(employee) || "",
-          dayTeamId: existing?.dayTeamId ?? employeeTeamId(employee) ?? "",
+          dayTeamId: existing?.dayTeamId ?? dayTeamFromPeriods(employee.id, row.date) ?? employeeTeamId(employee) ?? "",
           checkIn: row.ent1,
           checkOut:
             row.sai1 ||
@@ -5502,7 +5502,7 @@ export default function Timekeeping() {
   async function exportExcelReport() {
     if (!reportStartDate || !reportEndDate) return;
     if (reportStartDate > reportEndDate) {
-      window.alert("A data inicial não pode ser maior que a data final.");
+      avisar({ tipo: "alerta", titulo: "A data inicial passou da final.", texto: "Confira o período." });
       return;
     }
 
@@ -5511,7 +5511,7 @@ export default function Timekeeping() {
 
     const selectedColumns = reportColumnsForSelection();
     if (!selectedColumns.length) {
-      window.alert("Selecione pelo menos uma coluna para o relatório.");
+      avisar({ tipo: "alerta", titulo: "Escolha pelo menos uma coluna", texto: "para o relatório." });
       return;
     }
 
@@ -5529,7 +5529,7 @@ export default function Timekeeping() {
       reportDisplayRecordForDate(employee, date, reportRecordMap);
     const reportEmployeesByDate = buildReportEmployeesByDate(dates, reportRecords);
     if (!Array.from(reportEmployeesByDate.values()).some((list) => list.length)) {
-      window.alert("Nenhum funcionário encontrado para os filtros atuais.");
+      avisar({ tipo: "info", titulo: "Nenhum funcionário nesses filtros.", texto: "Mude os filtros e tente de novo." });
       return;
     }
 
@@ -5947,7 +5947,7 @@ export default function Timekeeping() {
   async function exportPdfReport() {
     if (!reportStartDate || !reportEndDate) return;
     if (reportStartDate > reportEndDate) {
-      window.alert("A data inicial não pode ser maior que a data final.");
+      avisar({ tipo: "alerta", titulo: "A data inicial passou da final.", texto: "Confira o período." });
       return;
     }
 
@@ -5956,14 +5956,14 @@ export default function Timekeeping() {
 
     const selectedColumns = reportColumnsForSelection();
     if (!selectedColumns.length) {
-      window.alert("Selecione pelo menos uma coluna para o relatório.");
+      avisar({ tipo: "alerta", titulo: "Escolha pelo menos uma coluna", texto: "para o relatório." });
       return;
     }
 
     const reportRecords = await loadTimeRecordsRangeVerified(reportStartDate, reportEndDate);
     const reportEmployeesByDate = buildReportEmployeesByDate(dates, reportRecords);
     if (!Array.from(reportEmployeesByDate.values()).some((list) => list.length)) {
-      window.alert("Nenhum funcionário encontrado para os filtros atuais.");
+      avisar({ tipo: "info", titulo: "Nenhum funcionário nesses filtros.", texto: "Mude os filtros e tente de novo." });
       return;
     }
     const reportRecordMap = new Map(
@@ -6020,7 +6020,7 @@ export default function Timekeeping() {
 
     const reportWindow = window.open("", "_blank");
     if (!reportWindow) {
-      window.alert("Não foi possível abrir a janela de impressão do PDF.");
+      avisar({ tipo: "erro", titulo: "A impressão não abriu.", texto: "Confira se o navegador bloqueou a janela nova." });
       return;
     }
 
@@ -6709,7 +6709,7 @@ export default function Timekeeping() {
     );
     // Nunca presumir uma ocorrência se o retorno for conflitante/incompleto.
     if (unknownLabels.length || uniqueOccurrences.length > 1 || (uniqueOccurrences.length && hasTimes)) {
-      window.alert(`Ocorrência do Secullum precisa de conferência manual: ${values.filter(Boolean).join(" / ")}. Nenhum campo foi modificado.`);
+      avisar({ tipo: "alerta", titulo: "Confira esta ocorrência no Secullum:", texto: `${values.filter(Boolean).join(" / ")}. Nada foi alterado aqui.` });
       return;
     }
 
@@ -6949,8 +6949,8 @@ export default function Timekeeping() {
       const remoteLabel = remoteValue === true ? "Sim" : remoteValue === false ? "Não" : null;
       const hint = secullumStatus === "loading" ? "Consultando Secullum…"
         : secullumStatus === "error" ? "Secullum indisponível: conferência pendente"
-          : hasRemote ? `Firestore: ${localValue === null ? "não definido" : localValue ? "Sim" : "Não"} | Secullum: ${remoteLabel}`
-            : secullumStatus === "ok" ? `Sem registro correspondente com ${fieldLabel} no Secullum; somente Firestore`
+          : hasRemote ? `Sistema: ${localValue === null ? "não definido" : localValue ? "Sim" : "Não"} | Secullum: ${remoteLabel}`
+            : secullumStatus === "ok" ? `Sem registro correspondente com ${fieldLabel} no Secullum. Só no sistema`
               : "Ainda não conferido no Secullum";
       const statusWarning = violatesStatus
         ? `ATENÇÃO: STATUS ${statusDisplayText(record.status)} requer ${fieldLabel} ${expected ? "marcado" : "desmarcado"}.`
@@ -6964,7 +6964,7 @@ export default function Timekeeping() {
           <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
             <input
               type="checkbox"
-              aria-label={`${fieldLabel} de ${employee.name}${localValue === null ? " (não definido no Firestore)" : ""}`}
+              aria-label={`${fieldLabel} de ${employee.name}${localValue === null ? " (não definido no sistema)" : ""}`}
               data-testid={`${field}-${employee.id}`}
               checked={localValue === true}
               disabled={tableLocked || busy}
@@ -6992,7 +6992,7 @@ export default function Timekeeping() {
             <button
               type="button"
               disabled={tableLocked || busy}
-              title={`Copiar ${fieldLabel} do Secullum (${remoteLabel}) para o Firestore; requer Salvar dia do mês`}
+              title={`Copiar ${fieldLabel} do Secullum (${remoteLabel}) para o sistema. Depois clique em Salvar dia do mês`}
               onClick={() => setFlag(remoteValue as boolean)}
               style={{ fontSize: 10, padding: "1px 3px", cursor: tableLocked ? "not-allowed" : "pointer", border: "none", background: "transparent", color: "color-mix(in srgb, #0f766e var(--ink-keep), #e5e7eb)" }}
             >
@@ -7697,8 +7697,8 @@ export default function Timekeeping() {
         <div>
           <h1 className="page-title">Controle de ponto</h1>
           <p className="page-subtitle">
-            Cada tabela representa um dia do mês. Os horários podem ser
-            importados do Secullum ou lançados manualmente para conferência.
+            As batidas de cada funcionário, dia a dia. Os horários vêm do
+            Secullum ou são lançados à mão.
           </p>
         </div>
         <div className="form-actions">
@@ -7743,144 +7743,166 @@ export default function Timekeeping() {
         </div>
       </div>
 
-      <div className="filters-panel">
-        <Search size={18} />
-        <MultiSelect
-          label="Empresas"
-          placeholder="Empresas"
-          value={filters.companyIds}
-          onChange={(companyIds) =>
-            setFilters({
-              ...filters,
-              companyIds,
-              departmentIds: [],
-              sectorIds: [],
-              realTeamIds: [],
-              dayTeamIds: [],
-            })
-          }
-          options={sortOptions(
-            data.companies.map((company) => ({
-              value: company.id,
-              label: company.name,
-            })),
-          )}
-        />
-        <MultiSelect
-          label="Departamentos"
-          placeholder="Departamentos"
-          value={filters.departmentIds}
-          onChange={(departmentIds) =>
-            setFilters({ ...filters, departmentIds, sectorIds: [] })
-          }
-          options={sortOptions(
-            structureDepartments.map((department) => ({
-              value: department.id,
-              label: department.name,
-            })),
-          )}
-        />
-        <MultiSelect
-          label="Setores"
-          placeholder="Setores"
-          value={filters.sectorIds}
-          onChange={(sectorIds) => setFilters({ ...filters, sectorIds })}
-          options={sortOptions(
-            structureSectors
-              .filter(
-                (sector) =>
-                  !filters.departmentIds.length ||
-                  filters.departmentIds.includes(sector.departmentId),
-              )
-              .map((sector) => ({ value: sector.id, label: sector.name })),
-          )}
-        />
-        <MultiSelect
-          label="Status"
-          placeholder="Status"
-          value={filters.statuses}
-          onChange={(statuses) => setFilters({ ...filters, statuses })}
-          options={sortOptions([
-            { value: "active", label: "Ativo" },
-            { value: "leave", label: "Afastado" },
-            { value: "terminated", label: "Desativado" },
-          ])}
-        />
-        <MultiSelect
-          label="Tipo de desligamento"
-          placeholder="Tipo de desligamento"
-          value={filters.terminationModes || []}
-          onChange={(terminationModes) => setFilters({ ...filters, terminationModes })}
-          options={sortOptions(Object.values(processModalities).map((label) => ({ value: label, label })))}
-        />
-        <MultiSelect
-          label="Equipe real"
-          placeholder="Equipe real"
-          value={filters.realTeamIds}
-          onChange={(realTeamIds) => setFilters({ ...filters, realTeamIds })}
-          options={sortOptions(teamFilterOptions)}
-        />
-        <MultiSelect
-          label="Equipe do dia"
-          placeholder="Equipe do dia"
-          value={filters.dayTeamIds}
-          onChange={(dayTeamIds) => setFilters({ ...filters, dayTeamIds })}
-          options={sortOptions(dayTeamFilterOptions)}
-        />
-        <MultiSelect
-          label="Funcionários"
-          placeholder="Funcionários"
-          value={filters.employeeIds}
-          onChange={(employeeIds) => setFilters({ ...filters, employeeIds })}
-          options={sortOptions(employeeOptions)}
-        />
-        <MultiSelect
-          label="CPF"
-          placeholder="CPF"
-          value={filters.cpfValues}
-          onChange={(cpfValues) => setFilters({ ...filters, cpfValues })}
-          options={sortOptions(cpfOptions)}
-        />
-        <input
-          type="date"
-          value={pendingDate}
-          onChange={(event) => setPendingDate(event.target.value)}
-          onBlur={(event) => commitPendingDate(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              commitPendingDate((event.target as HTMLInputElement).value);
-            }
-          }}
-        />
-        <input
-          placeholder="Buscar funcionário"
-          value={filters.search}
-          onChange={(event) =>
-            setFilters({ ...filters, search: event.target.value })
-          }
-        />
-        <ClearFiltersButton
-          active={hasActiveFilters}
-          onClear={() => {
-            // Só pergunta sobre descartar se o "Limpar" for MUDAR o dia
-            // (voltar para hoje). No mesmo dia, nada é perdido.
-            const willChangeDate =
-              filters.date !== initialTimekeepingFilters.date;
-            if (!willChangeDate || confirmDiscardDraft()) {
-              setFilters(initialTimekeepingFilters);
-            }
-          }}
-        />
-        {hasActiveColumnFilters ? (
+      {/* Filtros no padrão novo (22/12/2026), versão compacta: busca + dia no
+          topo e os 9 filtros numa linha só (a tabela do ponto precisa de altura). */}
+      <div className="filters-panel filtros-func filtros-func--compacto">
+        <div className="filtros-func__topo">
+          <label className="filtros-func__busca">
+            <Search size={18} aria-hidden="true" />
+            <input
+              type="search"
+              placeholder="Buscar funcionário"
+              aria-label="Buscar funcionário"
+              value={filters.search}
+              onChange={(event) =>
+                setFilters({ ...filters, search: event.target.value })
+              }
+            />
+          </label>
+          <label className="filtros-func__dia">
+            <CalendarDays size={16} aria-hidden="true" />
+            Dia
+            <input
+              type="date"
+              aria-label="Dia do ponto"
+              value={pendingDate}
+              onChange={(event) => setPendingDate(event.target.value)}
+              onBlur={(event) => commitPendingDate(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  commitPendingDate((event.target as HTMLInputElement).value);
+                }
+              }}
+            />
+          </label>
           <button
-            className="btn btn-secondary"
             type="button"
-            onClick={clearAllColumnFilters}
+            className={`btn btn-ghost filtros-func__limpar${activeFilterCount ? " is-ativo" : ""}`}
+            disabled={!activeFilterCount}
+            title={filters.date !== initialTimekeepingFilters.date ? "Limpa os filtros e volta para hoje" : undefined}
+            onClick={() => {
+              // Só pergunta sobre descartar se o "Limpar" for MUDAR o dia
+              // (voltar para hoje). No mesmo dia, nada é perdido.
+              const willChangeDate =
+                filters.date !== initialTimekeepingFilters.date;
+              if (!willChangeDate || confirmDiscardDraft()) {
+                setFilters(initialTimekeepingFilters);
+              }
+            }}
           >
-            <X size={16} /> Limpar filtros das colunas
+            <X size={16} aria-hidden="true" />
+            Limpar filtros
+            {activeFilterCount ? <span className="filtros-func__qtd">{activeFilterCount}</span> : null}
           </button>
-        ) : null}
+          {hasActiveColumnFilters ? (
+            <button
+              className="btn btn-secondary filtros-func__colunas"
+              type="button"
+              onClick={clearAllColumnFilters}
+            >
+              <X size={16} /> Limpar filtros das colunas
+            </button>
+          ) : null}
+        </div>
+        <div className="filtros-func__campos">
+          <MultiSelect
+            label="Empresas"
+            placeholder="Empresas"
+            value={filters.companyIds}
+            onChange={(companyIds) =>
+              setFilters({
+                ...filters,
+                companyIds,
+                departmentIds: [],
+                sectorIds: [],
+                realTeamIds: [],
+                dayTeamIds: [],
+              })
+            }
+            options={sortOptions(
+              data.companies.map((company) => ({
+                value: company.id,
+                label: company.name,
+              })),
+            )}
+          />
+          <MultiSelect
+            label="Departamentos"
+            placeholder="Departamentos"
+            value={filters.departmentIds}
+            onChange={(departmentIds) =>
+              setFilters({ ...filters, departmentIds, sectorIds: [] })
+            }
+            options={sortOptions(
+              structureDepartments.map((department) => ({
+                value: department.id,
+                label: department.name,
+              })),
+            )}
+          />
+          <MultiSelect
+            label="Setores"
+            placeholder="Setores"
+            value={filters.sectorIds}
+            onChange={(sectorIds) => setFilters({ ...filters, sectorIds })}
+            options={sortOptions(
+              structureSectors
+                .filter(
+                  (sector) =>
+                    !filters.departmentIds.length ||
+                    filters.departmentIds.includes(sector.departmentId),
+                )
+                .map((sector) => ({ value: sector.id, label: sector.name })),
+            )}
+          />
+          <MultiSelect
+            label="Equipe real"
+            placeholder="Equipe real"
+            value={filters.realTeamIds}
+            onChange={(realTeamIds) => setFilters({ ...filters, realTeamIds })}
+            options={sortOptions(teamFilterOptions)}
+          />
+          <MultiSelect
+            label="Equipe do dia"
+            placeholder="Equipe do dia"
+            value={filters.dayTeamIds}
+            onChange={(dayTeamIds) => setFilters({ ...filters, dayTeamIds })}
+            options={sortOptions(dayTeamFilterOptions)}
+          />
+          <MultiSelect
+            label="Funcionários"
+            placeholder="Funcionários"
+            value={filters.employeeIds}
+            onChange={(employeeIds) => setFilters({ ...filters, employeeIds })}
+            options={sortOptions(employeeOptions)}
+          />
+          <MultiSelect
+            label="CPF"
+            placeholder="CPF"
+            value={filters.cpfValues}
+            onChange={(cpfValues) => setFilters({ ...filters, cpfValues })}
+            options={sortOptions(cpfOptions)}
+          />
+          <MultiSelect
+            label="Status"
+            placeholder="Status"
+            value={filters.statuses}
+            onChange={(statuses) => setFilters({ ...filters, statuses })}
+            options={sortOptions([
+              { value: "active", label: "Ativo" },
+              { value: "leave", label: "Afastado" },
+              { value: "terminated", label: "Desativado" },
+            ])}
+          />
+          <MultiSelect
+            label="Tipo de desligamento"
+            placeholder="Tipo de desligamento"
+            value={filters.terminationModes || []}
+            onChange={(terminationModes) => setFilters({ ...filters, terminationModes })}
+            options={sortOptions(Object.values(processModalities).map((label) => ({ value: label, label })))}
+          />
+        </div>
       </div>
 
       {calculationPanelOpen ? (
@@ -8273,8 +8295,8 @@ export default function Timekeeping() {
                     editados na tabela.
                   </p>
                   <p className="muted">
-                    NORMAIS soma os periodos ENT.1-SAI.1, ENT.2-SAI.2 e ENT.3-SAI.3;
-                    a carga diaria da jornada do funcionario e o limite. Abaixo disso vira FALTAS,
+                    NORMAIS soma os períodos ENT.1-SAI.1, ENT.2-SAI.2 e ENT.3-SAI.3;
+                    a carga diária da jornada do funcionário é o limite. Abaixo disso vira FALTAS,
                     acima disso vira EXTRAS.
                   </p>
                   <p className="muted">• Valor hora base = salário ÷ 220 até 15/12/2026, ÷ 210 a partir de 16/12/2026 e ÷ 200 a partir de 16/12/2027.</p>
@@ -8454,6 +8476,16 @@ export default function Timekeeping() {
               >
                 <Users size={16} /> Alterar horários para todos colaboradores da
                 equipe selecionada
+              </button>
+            ) : null}
+            {canEditTimekeeping ? (
+              <button
+                className="btn btn-secondary"
+                type="button"
+                title="Coloca funcionários em outra equipe do dia por alguns dias, como nas férias da equipe real."
+                onClick={() => setDayTeamPeriodModalOpen(true)}
+              >
+                <Users size={16} /> Equipe do dia por período
               </button>
             ) : null}
             <button
@@ -8726,7 +8758,7 @@ export default function Timekeeping() {
                     Atenção: esta batida foi feita por celular e pode possuir foto
                     de reconhecimento facial. Ao alterá-la no Secullum, a foto
                     original pode ser perdida. <strong>Não é possível recuperar
-                      essa foto pela API</strong> — somente mediante contato/contratação
+                      essa foto pela API</strong>. Só com contato ou contratação
                     do serviço BioWeb do Secullum.
                   </div>
                 ) : null}
@@ -8822,8 +8854,8 @@ export default function Timekeeping() {
                   {secullumBatch.filter((item) => item.selected).length} de{" "}
                   {secullumBatch.length} funcionário(s) com alterações reais em{" "}
                   <strong>{filters.date}</strong>. Revise e desmarque quem não
-                  deseja alterar. As alterações vão para o pré-envio (não salvam
-                  no banco até clicar em "Salvar dia do mês").
+                  deseja alterar. As alterações vão para o pré-envio e só são
+                  gravadas quando você clicar em "Salvar dia do mês".
                 </p>
                 <div style={{ margin: "0 0 8px" }}>
                   <button
@@ -9525,9 +9557,9 @@ export default function Timekeeping() {
                     <option value="subsectors">Subsetores</option>
                     <option value="teams">Equipes</option>
                     <option value="benefitContracts">
-                      Contratos de beneficio
+                      Contratos de benefício
                     </option>
-                    <option value="benefitPlans">Planos de beneficio</option>
+                    <option value="benefitPlans">Planos de benefício</option>
                   </select>
                 </label>
               ) : null}
@@ -9549,7 +9581,7 @@ export default function Timekeeping() {
               ) : null}
               {columnForm.type === "select" ? (
                 <label className="field is-wide-field">
-                  Cores das opcoes
+                  Cores das opções
                   <textarea
                     disabled={busy}
                     value={columnForm.optionColors}
@@ -9817,6 +9849,17 @@ export default function Timekeeping() {
         </aside>
       ) : null}
 
+      {dayTeamPeriodModalOpen ? (
+        <DayTeamPeriodModal
+          onClose={() => setDayTeamPeriodModalOpen(false)}
+          employees={employeesForWholeDay}
+          teams={resolvedTeams}
+          employeeTeamId={employeeTeamId}
+          initialDate={filters.date}
+          userName={user?.name || ""}
+        />
+      ) : null}
+
       {teamScheduleModalOpen ? (
         <ModalPortal className="modal-backdrop" role="presentation">
           <div
@@ -9908,7 +9951,7 @@ export default function Timekeeping() {
                           <div className="muted" style={{ fontSize: 13 }}>
                             {group.lead
                               ? `Programado do encarregado · ENT.1 ${group.punches.ent1 || "--:--"} · SAÍ.1 ${group.punches.sai1 || "--:--"} · ENT.2 ${group.punches.ent2 || "--:--"} · SAÍ.2 ${group.punches.sai2 || "--:--"}`
-                              : "Sem jornada programada — preencha os campos abaixo."}
+                              : "Sem jornada programada. Preencha os campos abaixo."}
                           </div>
                         </div>
                         <div
@@ -9933,8 +9976,8 @@ export default function Timekeeping() {
                               className="muted"
                               style={{ fontSize: 12, marginBottom: 4 }}
                             >
-                              Jornada a aplicar (deixe em branco para usar o
-                              horário programado do encarregado):
+                              Jornada a aplicar. Em branco, vale o horário
+                              programado do encarregado:
                             </div>
                             <div
                               style={{ display: "flex", flexWrap: "wrap", gap: 10 }}

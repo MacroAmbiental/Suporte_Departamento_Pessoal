@@ -8,8 +8,10 @@ const initialMetrics: DashboardMetrics = {
   employees: 0,
   employeeDocuments: 0,
   benefitPlans: 0,
+  benefits: 0,
   talentCandidates: 0,
   absences: 0,
+  absencesByDate: {},
 };
 
 export function useDashboardMetrics(alerts: DocumentAlert[]) {

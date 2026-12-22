@@ -18,11 +18,13 @@ import { useAuth } from "@/hooks/useAuth";
 import ProcessDrawer from "../components/ProcessDrawer";
 import { processEntryDate } from "../utils/processEntryDate";
 import type { Employee } from "@/types/domain";
+import { NumeroGiratorio } from "@/common/movimento/NumeroGiratorio";
+import { perguntar } from "@/common/movimento/perguntas";
 
 const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
 
 
-const overdueProcessStatus = "Vencido — não efetivado";
+const overdueProcessStatus = "Vencido, não efetivado";
 
 export default function EmployeeProcesses() {
   const data = useDomainData();
@@ -107,9 +109,7 @@ export default function EmployeeProcesses() {
   // que só pega fins a partir de 21/10/2026).
   async function effectuateDismissal(employee: Employee, end: string) {
     if (!can("employeeProcesses", "edit") || effectuating) return;
-    if (!window.confirm(`Efetivar o desligamento de ${employee.name} em ${formatDate(end)}?
-
-O funcionário passa para Demitidos.`)) return;
+    if (!(await perguntar({ titulo: `Efetivar o desligamento de ${employee.name} em ${formatDate(end)}?`, texto: "Ele passa para Demitidos.", confirmar: "Efetivar" }))) return;
     const current = data.employees.find((item) => item.id === employee.id);
     if (!current || current.status === "terminated") return;
     const registration = current.registrationData || {};
@@ -232,7 +232,7 @@ O funcionário passa para Demitidos.`)) return;
   // Cartões clicáveis: cada um liga um filtro da aba (clicar de novo desliga).
   const cards = view === "dismissals" ? [
     { key: "running", label: "Em andamento", tone: "blue", count: tabProcesses.filter((p) => p.status === "Em andamento").length, active: status === "Em andamento", toggle: () => setStatus((current) => current === "Em andamento" ? "" : "Em andamento") },
-    { key: "overdue", label: "Vencido — falta efetivar", tone: "yellow", count: tabProcesses.filter((p) => p.status === overdueProcessStatus).length, active: status === overdueProcessStatus, toggle: () => setStatus((current) => current === overdueProcessStatus ? "" : overdueProcessStatus) },
+    { key: "overdue", label: "Vencido, falta efetivar", tone: "yellow", count: tabProcesses.filter((p) => p.status === overdueProcessStatus).length, active: status === overdueProcessStatus, toggle: () => setStatus((current) => current === overdueProcessStatus ? "" : overdueProcessStatus) },
     ...[{ value: "today", label: "Rescisão: pagar hoje" }, { value: "upcoming", label: "Rescisão: pagar em até 3 dias" }, { value: "overdue", label: "Rescisão: pagamento atrasado" }].map((item) => ({
       key: `settlement-${item.value}`, label: item.label, tone: item.value === "overdue" ? "red" : "yellow",
       count: tabProcesses.filter((p) => matchesSettlementFilter(p, item.value)).length,
@@ -261,7 +261,7 @@ O funcionário passa para Demitidos.`)) return;
         <button type="button" role="tab" aria-selected={view === "experience"} className={`employee-process-tab${view === "experience" ? " is-active" : ""}`} onClick={() => changeView("experience")}>Experiência <b>{loading ? "—" : experienceCount}</b></button>
       </div>
       <div className="employee-process-summary">
-        {cards.map((card) => <button type="button" key={card.key} aria-pressed={card.active} className={`employee-process-card is-clickable${card.active ? " is-selected" : ""}`} onClick={() => { card.toggle(); setPage(1); }}><span><i className={card.tone} />{card.label}</span><strong>{loading ? "—" : card.count}</strong></button>)}
+        {cards.map((card) => <button type="button" key={card.key} aria-pressed={card.active} className={`employee-process-card is-clickable${card.active ? " is-selected" : ""}`} onClick={() => { card.toggle(); setPage(1); }}><span><i className={card.tone} />{card.label}</span><strong>{loading ? "—" : <NumeroGiratorio valor={card.count} />}</strong></button>)}
       </div>
       {view === "experience" && <p className="muted employee-process-hint" title="Admissões recentes entram automaticamente no acompanhamento de 60 dias. Confira o tipo de desligamento e o prazo do contrato. Os marcos de 30 e 60 dias são lembretes, não renovações nem garantia de isenção de multa.">ⓘ Admissões entram sozinhas no acompanhamento de 60 dias. Os marcos de 30 e 60 dias são lembretes.</p>}
       {noteMessage && <p role="status">{noteMessage}</p>}

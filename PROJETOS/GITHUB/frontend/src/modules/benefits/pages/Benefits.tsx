@@ -62,6 +62,7 @@ import {
   suggestedCalcRule,
   type BenefitCalcRule,
 } from "@/modules/benefits/calculation/benefitCalculation";
+import { avisar } from "@/common/movimento/avisos";
 
 type TableRow = Record<string, string>;
 type FormulaMap = Record<string, string>;
@@ -306,8 +307,8 @@ function systemPeriodRange(referenceMonth: string, period: BenefitSystemPeriod) 
 function benefitSystemPeriodLabel(period: BenefitSystemPeriod) {
   if (period === "first_half") return "dia 1 a 15";
   if (period === "second_half") return "dia 15 a 30";
-  if (period === "custom") return "periodo personalizado";
-  return "mes todo";
+  if (period === "custom") return "período personalizado";
+  return "mês todo";
 }
 
 function normalizeMonthDay(value: string | number | undefined, fallback: number) {
@@ -1525,7 +1526,7 @@ export default function Benefits() {
     } else {
       monthCompletions[period] = {
         completedAt: new Date().toISOString(),
-        completedBy: user?.username || user?.name || "Usuario nao identificado",
+        completedBy: user?.username || user?.name || "Usuário não identificado",
       };
     }
 
@@ -1582,7 +1583,7 @@ export default function Benefits() {
 
     const blockedSelected = employeeSelection.filter((employeeId) => employeeBenefitConflicts.has(employeeId));
     if (blockedSelected.length) {
-      alert(`${blockedSelected.length} funcionário(s) possuem benefício incompatível. Remova-os da seleção antes de salvar.`);
+      avisar({ tipo: "alerta", titulo: `${blockedSelected.length} funcionário(s) com benefício que não combina.`, texto: "Tire da seleção antes de salvar." });
       return;
     }
 
@@ -1691,7 +1692,7 @@ export default function Benefits() {
       setConfirmDialog(null);
     } catch (error) {
       console.error(error);
-      alert(error instanceof Error ? error.message : "Não foi possível concluir a ação.");
+      avisar({ tipo: "erro", titulo: "Não deu certo.", texto: error instanceof Error ? error.message : undefined });
     } finally {
       setConfirmBusy(false);
     }
@@ -1705,7 +1706,7 @@ export default function Benefits() {
       setUndoToast(null);
     } catch (error) {
       console.error(error);
-      alert(error instanceof Error ? error.message : "Não foi possível desfazer a alteração.");
+      avisar({ tipo: "erro", titulo: "Não deu para desfazer.", texto: error instanceof Error ? error.message : undefined });
     } finally {
       setUndoBusy(false);
     }
@@ -1910,7 +1911,7 @@ export default function Benefits() {
     if (busy || !selectedBenefit || !columnForm.label.trim()) return;
     const label = columnForm.label.trim();
     if (columns.some((column) => normalizeKey(column) === normalizeKey(label))) {
-      alert("Ja existe uma coluna com esse nome.");
+      avisar({ tipo: "alerta", titulo: "Já existe uma coluna com esse nome.", texto: "Use outro." });
       return;
     }
     const nextColumns = parseModelColumns([...columns, label].join("\n"));
@@ -1920,7 +1921,7 @@ export default function Benefits() {
       const startDay = normalizeMonthDay(columnForm.systemStartDay, 1);
       const endDay = normalizeMonthDay(columnForm.systemEndDay, startDay);
       if (columnForm.systemKind === "business_days" && startDay > endDay) {
-        alert("O dia inicial precisa ser menor ou igual ao dia final.");
+        avisar({ tipo: "alerta", titulo: "O dia inicial passou do final.", texto: "Confira os dias." });
         return;
       }
       delete nextFormulas[label];
@@ -1963,7 +1964,7 @@ export default function Benefits() {
     const nextLabel = editColumnForm.label.trim();
     if (!nextLabel) return;
     if (nextLabel !== editingColumn && columns.some((column) => column !== editingColumn && normalizeKey(column) === normalizeKey(nextLabel))) {
-      alert("Já existe uma coluna com esse nome.");
+      avisar({ tipo: "alerta", titulo: "Já existe uma coluna com esse nome.", texto: "Use outro." });
       return;
     }
 
@@ -2089,13 +2090,13 @@ export default function Benefits() {
   async function handleExcelUpdate(file?: File) {
     if (!file || !selectedBenefit || updatingExcel) return;
     if (!assignedEmployees.length) {
-      alert("Vincule os funcionários ao benefício antes de importar. A tabela só recarrega pessoas cadastradas neste benefício.");
+      avisar({ tipo: "alerta", titulo: "Vincule os funcionários antes de importar.", texto: "A tabela só traz quem está neste benefício." });
       return;
     }
     const baseModelColumns = readColumns(selectedBenefit).length ? readColumns(selectedBenefit) : columns;
     const modelColumns = assignedEmployees.length ? ensureEmployeeColumns(baseModelColumns) : baseModelColumns;
     if (!modelColumns.length) {
-      alert("Cadastre ou recrie as colunas da tabela modelo antes de importar o Excel.");
+      avisar({ tipo: "alerta", titulo: "A tabela modelo está sem colunas.", texto: "Crie as colunas antes de importar o Excel." });
       return;
     }
 
@@ -2133,7 +2134,7 @@ export default function Benefits() {
       setLastImportMessage(messageParts);
     } catch (error) {
       console.error(error);
-      alert(error instanceof Error ? error.message : "Não foi possível atualizar a tabela com este Excel. Verifique o arquivo e tente novamente.");
+      avisar({ tipo: "erro", titulo: "Excel não importado.", texto: error instanceof Error ? error.message : "Confira o arquivo e tente de novo." });
     } finally {
       setUpdatingExcel(false);
     }
@@ -2196,7 +2197,7 @@ export default function Benefits() {
     if (!selectedBenefit || busy) return;
     const nextColumns = parseModelColumns(modelEditorText);
     if (!nextColumns.length) {
-      alert("Informe ao menos uma coluna para a tabela modelo.");
+      avisar({ tipo: "alerta", titulo: "Falta coluna na tabela modelo.", texto: "Informe pelo menos uma." });
       return;
     }
 
@@ -2401,7 +2402,7 @@ export default function Benefits() {
       <div className="page-header benefits-simple-header">
         <div>
           <h1 className="page-title">Benefícios</h1>
-          <p className="page-subtitle">Gerencie os benefícios e os funcionários vinculados.</p>
+          <p className="page-subtitle">Os benefícios e quem recebe cada um.</p>
         </div>
         <div className="benefits-header-controls">
           <select

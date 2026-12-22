@@ -131,7 +131,7 @@ export default function VacationReportImport({ employees, companies, onClose, on
     setMatches((current) => current?.map((item) => (item === target ? { ...item, employee, how: "manual" } : item)) || null);
   }
   const companyName = (id: string) => companies.find((company) => company.id === id)?.name || "";
-  const employeeLabel = (employee: Employee) => `${employee.name} — adm. ${formatDate(employee.admissionDate)} — ${companyName(employee.companyId)}`;
+  const employeeLabel = (employee: Employee) => `${employee.name} · adm. ${formatDate(employee.admissionDate)} · ${companyName(employee.companyId)}`;
 
   const found = matches?.filter((item) => item.employee) || [];
   const missing = matches?.filter((item) => !item.employee) || [];

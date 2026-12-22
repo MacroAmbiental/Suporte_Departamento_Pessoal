@@ -27,6 +27,8 @@ import type { AlertPriority, DocumentAlert, EmployeeDocument } from "@/types/dom
 import { alertHasDeadline, closureLabels, closureReason } from "@/modules/notifications/utils";
 import { useEmployeeSituationTags } from "@/modules/notifications/hooks/useEmployeeSituationTags";
 import { alertStatusOnDate, badgeClass, formatDate, getAlertStatus, labelStatus, todayISO } from "@/utils/format";
+import { NumeroGiratorio } from "@/common/movimento/NumeroGiratorio";
+import { avisar } from "@/common/movimento/avisos";
 
 type AlertSection = "active" | "renewed" | "completed";
 type DueWindowFilter = "all" | "overdue" | "one-day" | "three-days";
@@ -357,7 +359,7 @@ export default function Notifications() {
     try {
       await data.upsertDocumentAlert({ ...alert, description, updatedAt: new Date().toISOString() });
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : "Não foi possível salvar a observação.");
+      avisar({ tipo: "erro", titulo: "Observação não salva.", texto: error instanceof Error ? error.message : undefined });
     }
   }
 
@@ -416,13 +418,13 @@ export default function Notifications() {
     }
 
     if (!completionDraft.realizedDate) {
-      window.alert("Informe a data de realizado.");
+      avisar({ tipo: "alerta", titulo: "Falta a data de realizado." });
       return;
     }
 
     const document = data.employeeDocuments.find((item) => item.id === alert.documentId);
     if (completionDraft.replaceDocument && !completionDraft.file) {
-      window.alert("Selecione o novo documento antes de concluir.");
+      avisar({ tipo: "alerta", titulo: "Falta o documento novo.", texto: "Escolha o arquivo antes de concluir." });
       return;
     }
 
@@ -497,7 +499,7 @@ export default function Notifications() {
       resetTablePages();
     } catch (error) {
       console.error(error);
-      window.alert(error instanceof Error ? error.message : "Não foi possível concluir o alerta.");
+      avisar({ tipo: "erro", titulo: "Alerta não concluído.", texto: error instanceof Error ? error.message : undefined });
     } finally {
       setCompletionSaving(false);
     }
@@ -628,7 +630,7 @@ export default function Notifications() {
                   className="table-action"
                   type="button"
                   onClick={() => openEmployeeDocumentFile(document.fileUrl, document.name).catch((error) => {
-                    window.alert(error instanceof Error ? error.message : "Não foi possível abrir o documento.");
+                    avisar({ tipo: "erro", titulo: "O documento não abriu.", texto: error instanceof Error ? error.message : undefined });
                   })}
                 >
                   <Eye size={15} /> Ver
@@ -857,7 +859,7 @@ export default function Notifications() {
             onClick={() => toggleDueWindowFilter(card.key)}
           >
             <span className="notification-due-card-icon">{card.icon}</span>
-            <span className="notification-due-card-content"><small>{card.label}</small><strong>{card.value}</strong></span>
+            <span className="notification-due-card-content"><small>{card.label}</small><strong><NumeroGiratorio valor={card.value} /></strong></span>
           </button>
         ))}
       </div>

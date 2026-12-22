@@ -24,10 +24,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, ty
 import { useAuth } from "@/hooks/useAuth";
 import { where } from "firebase/firestore";
 import { loadCollection } from "@/core/firestore/domainRepository";
+import { timekeepingTeamStructure } from "@/modules/timekeeping/utils/teamStructure";
+import { applyRealTeamChangeFromDate } from "@/modules/timekeeping/data/timeRecordsRepository";
 import useCreateShortcut from "@/hooks/useCreateShortcut";
 import { useDomainData } from "@/hooks/useDomainData";
 import { employeeKindOf, employeeKindLabels } from "@/common/utils/employeeKind";
-import ClearFiltersButton from "../../../common/components/ClearFiltersButton";
+import "@/common/movimento/filtrosPainel.css";
 import ConfirmModal from "@/common/components/ConfirmModal";
 import type { DeleteImpact } from "@/common/components/DeleteImpactModal";
 import { buildDomainDeletionImpact } from "@/common/utils/deletionImpact";
@@ -71,6 +73,8 @@ import { loadNewHireRh, markNewHireRhRegistered, newHireRhDocumentKind, newHireR
 import { effectivePermissions } from "@/services/permissionProfiles";
 import SalaryTableHint from "@/modules/salaryTable/SalaryTableHint";
 import { formatSalaryInput } from "@/modules/salaryTable/salaryTableModel";
+import { avisar } from "@/common/movimento/avisos";
+import NewHiresMenu from "@/common/layouts/AppLayout/NewHiresMenu";
 
 type UndoState = { message: string; undo: () => Promise<void> } | null;
 type EmployeeKind = "contract" | "company" | "diarist";
@@ -1194,10 +1198,10 @@ export default function Employees({
       .then((hire) => {
         if (cancelled) return;
         if (hire?.status === "pendente") startDraft(newHireRhEmployeeDraft(hire));
-        else window.alert(hire ? `${hire.nome} já foi cadastrado.` : "Contratação do RH não encontrada.");
+        else avisar(hire ? { tipo: "info", titulo: `${hire.nome} já foi cadastrado.` } : { tipo: "erro", titulo: "Contratação do RH não encontrada.", texto: "Ela pode ter sido apagada no RH." });
       })
       .catch(() => {
-        if (!cancelled) window.alert("Não foi possível abrir a contratação do RH.");
+        if (!cancelled) avisar({ tipo: "erro", titulo: "A contratação do RH não abriu.", texto: "Tente de novo." });
       })
       .finally(() => {
         if (!cancelled) onInitialNewHireRhHandled?.();
@@ -1286,6 +1290,13 @@ export default function Employees({
     || filters.birthdayDate
     || filters.search,
   );
+  // Quantos filtros estão ligados (aparece no botão Limpar filtros).
+  const activeFilterCount = [
+    filters.companyIds.length, filters.departmentIds.length, filters.sectorIds.length, filters.subsectorIds.length,
+    filters.teamIds.length, filters.roleValues.length, filters.employeeIds.length, filters.cpfValues.length,
+    filters.usernameValues.length, filters.statuses.length, filters.terminationModes.length, filters.employeeKinds.length,
+    filters.birthdayMonth || filters.birthdayYear || filters.birthdayDate, filters.search.trim(),
+  ].filter(Boolean).length;
 
   // Senha de quem está logado, conferida no servidor (05/11/2026, F3).
   async function validateCurrentUserPassword(password: string) {
@@ -1301,7 +1312,7 @@ export default function Employees({
 
   async function exportFilteredEmployeesToExcel(includeSalary: boolean) {
     if (!filteredEmployees.length) {
-      window.alert("Nenhum funcionário encontrado para exportar.");
+      avisar({ tipo: "info", titulo: "Nada para exportar.", texto: "Nenhum funcionário nesses filtros." });
       return;
     }
 
@@ -1407,7 +1418,7 @@ export default function Employees({
       const passwordMatches = await validateCurrentUserPassword(exportPassword);
 
       if (!canManageEmployeeScreen || !passwordMatches) {
-        setExportPasswordError("Senha invalida.");
+        setExportPasswordError("Senha inválida.");
         return;
       }
 
@@ -1440,7 +1451,7 @@ export default function Employees({
       const passwordMatches = await validateCurrentUserPassword(sensitivePassword);
 
       if (!canManageEmployeeScreen || !passwordMatches) {
-        setSensitivePasswordError("Senha invalida.");
+        setSensitivePasswordError("Senha inválida.");
         return;
       }
 
@@ -1509,7 +1520,7 @@ export default function Employees({
     if (!file || pdfImporting) return;
 
     if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
-      window.alert("A importação de funcionário deve ser feita por PDF.");
+      avisar({ tipo: "alerta", titulo: "Use um arquivo PDF", texto: "para importar o funcionário." });
       return;
     }
 
@@ -1564,7 +1575,7 @@ export default function Employees({
       });
     } catch (caught) {
       const detail = caught instanceof Error ? caught.message : "Verifique se o backend Python está aberto e se o arquivo é um PDF do modelo de Registro de Empregado.";
-      window.alert(`Não foi possível importar os dados do PDF. ${detail}`);
+      avisar({ tipo: "erro", titulo: "PDF não importado.", texto: detail || undefined });
     } finally {
       setPdfImporting(false);
     }
@@ -1729,7 +1740,7 @@ export default function Employees({
         report.push({
           index: index + 1,
           status: "Ignorado",
-          message: `CPF ja cadastrado para ${name || "funcionario existente"}.`,
+          message: `CPF já cadastrado para ${name || "funcionário existente"}.`,
         });
         continue;
       }
@@ -1937,7 +1948,7 @@ export default function Employees({
       setDraftId(draft.id);
       closeWizard();
     } catch (caught) {
-      window.alert(caught instanceof Error ? caught.message : "Não foi possível salvar o rascunho.");
+      avisar({ tipo: "erro", titulo: "Rascunho não salvo.", texto: caught instanceof Error ? caught.message : undefined });
     } finally {
       setDraftSaving(false);
     }
@@ -2266,6 +2277,12 @@ export default function Employees({
       const now = new Date().toISOString();
       const previous = editingEmployeeId ? data.employees.find((employee) => employee.id === editingEmployeeId) : undefined;
       const structure = employeeStructureForSave();
+      // Equipe como o ponto enxerga (unidade do grupo), antes e depois de salvar.
+      const teamStructure = timekeepingTeamStructure(data);
+      const previousPointTeamId = previous ? teamStructure.employeeTeamId(previous) : "";
+      const nextPointTeamId = selectedFormUsesGroupStructure && selectedFormGroup
+        ? groupUnitSelection.teamUnitId || ""
+        : structure.teamId || "";
       const saved = await data.upsertEmployee({
         id: editingEmployeeId,
         companyId: structure.companyId,
@@ -2336,6 +2353,17 @@ export default function Employees({
         });
       }
 
+      if (previous && previousPointTeamId !== nextPointTeamId) {
+        const nextTeamName = teamStructure.teams.find((team) => team.id === nextPointTeamId)?.name?.trim() || "";
+        try {
+          const updatedDays = await applyRealTeamChangeFromDate(saved.id, previousPointTeamId, nextPointTeamId, nextTeamName, todayISO());
+          if (updatedDays) avisar({ tipo: "sucesso", titulo: "Equipe atualizada no ponto.", texto: `${updatedDays} dia(s) já salvo(s) a partir de hoje passaram para a equipe nova.` });
+        } catch (caught) {
+          avisar({ tipo: "erro", titulo: "Equipe não atualizada no ponto.", texto: "O cadastro foi salvo, mas os dias já salvos continuam com a equipe antiga." });
+          console.error(caught);
+        }
+      }
+
       if (form.employeeKind !== "diarist") await ensureLogin(saved);
       if (draftId) await data.removeItem("employeeDrafts", draftId);
       if (previous) {
@@ -2345,7 +2373,7 @@ export default function Employees({
       }
       closeWizard();
     } catch (caught) {
-      window.alert(caught instanceof Error ? caught.message : "Não foi possível salvar o funcionário.");
+      avisar({ tipo: "erro", titulo: "Funcionário não salvo.", texto: caught instanceof Error ? caught.message : undefined });
     } finally {
       setWizardSaving(false);
     }
@@ -2497,7 +2525,7 @@ export default function Employees({
       if (action) await action.onConfirm();
       setConfirmState(null);
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : "Não foi possível concluir a ação.");
+      avisar({ tipo: "erro", titulo: "Não deu certo.", texto: error instanceof Error ? error.message : undefined });
     } finally {
       setConfirmingAction(false);
     }
@@ -2600,6 +2628,8 @@ export default function Employees({
           <p className="page-subtitle">Cadastro completo com rascunho, login, jornada, salário e trajetória na empresa.</p>
         </div>
         <div className="page-header-actions">
+          {/* Contratados no RH esperando cadastro: fica antes do Excel e em destaque quando tem alguém. */}
+          {!showTerminatedOnly && canCreateEmployees ? <NewHiresMenu /> : null}
           <button
             className="btn btn-secondary"
             type="button"
@@ -2625,159 +2655,187 @@ export default function Employees({
         </div>
       </div>
 
-      <div className="filters-panel">
-        <Search size={18} />
-        <MultiSelect
-          label="Empresas"
-          placeholder="Empresas"
-          value={filters.companyIds}
-          onChange={(companyIds) => setFilters({ ...filters, companyIds, departmentIds: [], sectorIds: [], subsectorIds: [], teamIds: [] })}
-          options={data.companies.map((item) => ({ value: item.id, label: item.name }))}
-        />
-        <MultiSelect
-          label="Departamentos"
-          placeholder="Departamentos"
-          value={filters.departmentIds}
-          onChange={(departmentIds) => setFilters({ ...filters, departmentIds, sectorIds: [], subsectorIds: [] })}
-          options={structureFilterOptions("department", [])}
-        />
-        <MultiSelect
-          label="Setores"
-          placeholder="Setores"
-          value={filters.sectorIds}
-          onChange={(sectorIds) => setFilters({ ...filters, sectorIds, subsectorIds: [] })}
-          options={structureFilterOptions("sector", filters.departmentIds)}
-        />
-        <MultiSelect
-          label="Subsetores"
-          placeholder="Subsetores"
-          value={filters.subsectorIds}
-          onChange={(subsectorIds) => setFilters({ ...filters, subsectorIds })}
-          options={structureFilterOptions("subsector", filters.sectorIds)}
-        />
-        <MultiSelect
-          label="Equipes"
-          placeholder="Equipes"
-          value={filters.teamIds}
-          onChange={(teamIds) => setFilters({ ...filters, teamIds })}
-          options={teamOptions}
-        />
-        <MultiSelect
-          label="Funções"
-          placeholder="Funções"
-          value={filters.roleValues}
-          onChange={(roleValues) => setFilters({ ...filters, roleValues })}
-          options={roleOptions}
-        />
-        <MultiSelect
-          label="Funcionários"
-          placeholder="Funcionários"
-          value={filters.employeeIds}
-          onChange={(employeeIds) => setFilters({ ...filters, employeeIds })}
-          options={employeeOptions}
-        />
-        <MultiSelect
-          label="CPF"
-          placeholder="CPF"
-          value={filters.cpfValues}
-          onChange={(cpfValues) => setFilters({ ...filters, cpfValues })}
-          options={cpfOptions}
-        />
-        <MultiSelect
-          label="Username"
-          placeholder="Username"
-          value={filters.usernameValues}
-          onChange={(usernameValues) => setFilters({ ...filters, usernameValues })}
-          options={usernameOptions}
-        />
-        {!showTerminatedOnly ? (
-          <MultiSelect
-            label="Status"
-            placeholder="Status"
-            value={filters.statuses}
-            onChange={(statuses) => setFilters({ ...filters, statuses })}
-            options={[
-              { value: "active", label: "Ativo" },
-              { value: "leave", label: "Afastado" },
-              { value: "notice", label: "Aviso prévio" },
-            ]}
-          />
-        ) : null}
-        <MultiSelect
-          label="Tipo de desligamento"
-          placeholder="Tipo de desligamento"
-          value={filters.terminationModes || []}
-          onChange={(terminationModes) => setFilters({ ...filters, terminationModes })}
-          options={Object.values(processModalities).map((label) => ({ value: label, label }))}
-        />
-        <MultiSelect
-          label="Tipo de contrato"
-          placeholder="Tipo de contrato"
-          value={filters.employeeKinds}
-          onChange={(employeeKinds) => setFilters({ ...filters, employeeKinds: employeeKinds as EmployeeKind[] })}
-          options={[
-            { value: "contract", label: employeeKindLabels.contract },
-            { value: "company", label: employeeKindLabels.company },
-            { value: "diarist", label: "Diarista" },
-          ]}
-        />
-        <label className="field">
-          Aniversario
-          <select
-            value={filters.birthdayMode}
-            onChange={(event) => setFilters({
-              ...filters,
-              birthdayMode: event.target.value as BirthdayFilterMode,
-              birthdayMonth: "",
-              birthdayYear: "",
-              birthdayDate: "",
-            })}
+      {/* Filtros reorganizados (22/12/2026): busca por texto no topo (o filtro
+          já existia mas não tinha campo) e o resto em duas linhas de 6, Estrutura e Pessoa. */}
+      <div className="filters-panel filtros-func">
+        <div className="filtros-func__topo">
+          <label className="filtros-func__busca">
+            <Search size={18} aria-hidden="true" />
+            <input
+              type="search"
+              placeholder="Buscar por nome, matrícula, CPF, função, equipe ou username"
+              value={filters.search}
+              onChange={(event) => setFilters({ ...filters, search: event.target.value })}
+              aria-label="Buscar funcionário"
+            />
+          </label>
+          <div className="filtros-func__aniversario">
+            <select
+              aria-label="Filtrar aniversário por"
+              value={filters.birthdayMode}
+              onChange={(event) => setFilters({
+                ...filters,
+                birthdayMode: event.target.value as BirthdayFilterMode,
+                birthdayMonth: "",
+                birthdayYear: "",
+                birthdayDate: "",
+              })}
+            >
+              <option value="month">Aniversário no mês</option>
+              <option value="year">Nascidos no ano</option>
+              <option value="full">Data de nascimento</option>
+            </select>
+            {filters.birthdayMode === "month" ? (
+              <input
+                type="month"
+                aria-label="Mês do aniversário"
+                value={filters.birthdayMonth}
+                onChange={(event) => setFilters({ ...filters, birthdayMonth: event.target.value })}
+              />
+            ) : null}
+            {filters.birthdayMode === "year" ? (
+              <>
+                <input
+                  type="number"
+                  min="1900"
+                  max="2100"
+                  list="employee-birthday-year-options"
+                  placeholder="Ex.: 1990"
+                  aria-label="Ano de nascimento"
+                  value={filters.birthdayYear}
+                  onChange={(event) => setFilters({ ...filters, birthdayYear: event.target.value })}
+                />
+                <datalist id="employee-birthday-year-options">
+                  {birthdayYearOptions.map((year) => (
+                    <option key={year.value} value={year.value}>{year.label}</option>
+                  ))}
+                </datalist>
+              </>
+            ) : null}
+            {filters.birthdayMode === "full" ? (
+              <input
+                type="date"
+                aria-label="Data de nascimento"
+                value={filters.birthdayDate}
+                onChange={(event) => setFilters({ ...filters, birthdayDate: event.target.value })}
+              />
+            ) : null}
+          </div>
+          <button
+            type="button"
+            className={`btn btn-ghost filtros-func__limpar${activeFilterCount ? " is-ativo" : ""}`}
+            disabled={!activeFilterCount}
+            onClick={() => setFilters(initialEmployeeFilters)}
           >
-            <option value="month">Filtrar por mes</option>
-            <option value="year">Filtrar por ano</option>
-            <option value="full">Filtrar por data completa</option>
-          </select>
-        </label>
-        {filters.birthdayMode === "month" ? (
-          <label className="field">
-            Mes do aniversario
-            <input
-              type="month"
-              value={filters.birthdayMonth}
-              onChange={(event) => setFilters({ ...filters, birthdayMonth: event.target.value })}
+            <X size={16} aria-hidden="true" />
+            Limpar filtros
+            {activeFilterCount ? <span className="filtros-func__qtd">{activeFilterCount}</span> : null}
+          </button>
+        </div>
+        <div className="filtros-func__grupo">
+          <span className="filtros-func__rotulo">Estrutura</span>
+          <div className="filtros-func__campos">
+            <MultiSelect
+              label="Empresas"
+              placeholder="Empresas"
+              value={filters.companyIds}
+              onChange={(companyIds) => setFilters({ ...filters, companyIds, departmentIds: [], sectorIds: [], subsectorIds: [], teamIds: [] })}
+              options={data.companies.map((item) => ({ value: item.id, label: item.name }))}
             />
-          </label>
-        ) : null}
-        {filters.birthdayMode === "year" ? (
-          <label className="field">
-            Ano de nascimento
-            <input
-              type="number"
-              min="1900"
-              max="2100"
-              list="employee-birthday-year-options"
-              placeholder="Ex.: 1990"
-              value={filters.birthdayYear}
-              onChange={(event) => setFilters({ ...filters, birthdayYear: event.target.value })}
+            <MultiSelect
+              label="Departamentos"
+              placeholder="Departamentos"
+              value={filters.departmentIds}
+              onChange={(departmentIds) => setFilters({ ...filters, departmentIds, sectorIds: [], subsectorIds: [] })}
+              options={structureFilterOptions("department", [])}
             />
-            <datalist id="employee-birthday-year-options">
-              {birthdayYearOptions.map((year) => (
-                <option key={year.value} value={year.value}>{year.label}</option>
-              ))}
-            </datalist>
-          </label>
-        ) : null}
-        {filters.birthdayMode === "full" ? (
-          <label className="field">
-            Data completa
-            <input
-              type="date"
-              value={filters.birthdayDate}
-              onChange={(event) => setFilters({ ...filters, birthdayDate: event.target.value })}
+            <MultiSelect
+              label="Setores"
+              placeholder="Setores"
+              value={filters.sectorIds}
+              onChange={(sectorIds) => setFilters({ ...filters, sectorIds, subsectorIds: [] })}
+              options={structureFilterOptions("sector", filters.departmentIds)}
             />
-          </label>
-        ) : null}
-        <ClearFiltersButton active={hasActiveFilters} onClear={() => setFilters(initialEmployeeFilters)} />
+            <MultiSelect
+              label="Subsetores"
+              placeholder="Subsetores"
+              value={filters.subsectorIds}
+              onChange={(subsectorIds) => setFilters({ ...filters, subsectorIds })}
+              options={structureFilterOptions("subsector", filters.sectorIds)}
+            />
+            <MultiSelect
+              label="Equipes"
+              placeholder="Equipes"
+              value={filters.teamIds}
+              onChange={(teamIds) => setFilters({ ...filters, teamIds })}
+              options={teamOptions}
+            />
+            <MultiSelect
+              label="Funções"
+              placeholder="Funções"
+              value={filters.roleValues}
+              onChange={(roleValues) => setFilters({ ...filters, roleValues })}
+              options={roleOptions}
+            />
+          </div>
+        </div>
+        <div className="filtros-func__grupo">
+          <span className="filtros-func__rotulo">Pessoa</span>
+          <div className="filtros-func__campos">
+            <MultiSelect
+              label="Funcionários"
+              placeholder="Funcionários"
+              value={filters.employeeIds}
+              onChange={(employeeIds) => setFilters({ ...filters, employeeIds })}
+              options={employeeOptions}
+            />
+            <MultiSelect
+              label="CPF"
+              placeholder="CPF"
+              value={filters.cpfValues}
+              onChange={(cpfValues) => setFilters({ ...filters, cpfValues })}
+              options={cpfOptions}
+            />
+            <MultiSelect
+              label="Username"
+              placeholder="Username"
+              value={filters.usernameValues}
+              onChange={(usernameValues) => setFilters({ ...filters, usernameValues })}
+              options={usernameOptions}
+            />
+            {!showTerminatedOnly ? (
+              <MultiSelect
+                label="Status"
+                placeholder="Status"
+                value={filters.statuses}
+                onChange={(statuses) => setFilters({ ...filters, statuses })}
+                options={[
+                  { value: "active", label: "Ativo" },
+                  { value: "leave", label: "Afastado" },
+                  { value: "notice", label: "Aviso prévio" },
+                ]}
+              />
+            ) : null}
+            <MultiSelect
+              label="Tipo de desligamento"
+              placeholder="Tipo de desligamento"
+              value={filters.terminationModes || []}
+              onChange={(terminationModes) => setFilters({ ...filters, terminationModes })}
+              options={Object.values(processModalities).map((label) => ({ value: label, label }))}
+            />
+            <MultiSelect
+              label="Tipo de contrato"
+              placeholder="Tipo de contrato"
+              value={filters.employeeKinds}
+              onChange={(employeeKinds) => setFilters({ ...filters, employeeKinds: employeeKinds as EmployeeKind[] })}
+              options={[
+                { value: "contract", label: employeeKindLabels.contract },
+                { value: "company", label: employeeKindLabels.company },
+                { value: "diarist", label: "Diarista" },
+              ]}
+            />
+          </div>
+        </div>
       </div>
 
       <div className="table-panel">
@@ -2935,7 +2993,7 @@ export default function Employees({
               <h2 id="export-employees-title">Exportar funcionarios</h2>
               <button className="icon-button" type="button" disabled={exportChecking} onClick={closeExportModal} aria-label="Fechar"><X size={18} /></button>
             </div>
-            <p className="muted">Escolha se o Excel deve sair com a coluna de salario.</p>
+            <p className="muted">Escolha se o Excel deve sair com a coluna de salário.</p>
             <div className="form-actions" style={{ justifyContent: "stretch" }}>
               <button className="btn btn-secondary" type="button" disabled={exportChecking} onClick={exportWithoutSalary}>
                 Exportar sem salario
@@ -2957,7 +3015,7 @@ export default function Employees({
             {exportPasswordError ? <p className="form-error" role="alert">{exportPasswordError}</p> : null}
             <div className="form-actions">
               <button className="btn btn-ghost" type="button" disabled={exportChecking} onClick={closeExportModal}>Cancelar</button>
-              <button className="btn btn-primary" type="submit" disabled={exportChecking}>{exportChecking ? "Conferindo..." : "Exportar com salario"}</button>
+              <button className="btn btn-primary" type="submit" disabled={exportChecking}>{exportChecking ? "Conferindo..." : "Exportar com salário"}</button>
             </div>
           </form>
         </ModalPortal>

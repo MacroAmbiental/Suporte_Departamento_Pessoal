@@ -421,7 +421,7 @@ export default function BenefitCalculationSheet({
                 <td className="is-name">
                   <div className="benefit-sheet-name">
                     <span>{row.employee.name}</span>
-                    {leftInPointIds.has(row.employee.id) ? <small className="is-terminated" title="O último registro do ponto no período está como SAIU, mas o cadastro continua ativo.">Saiu no ponto — conferir cadastro</small> : null}
+                    {leftInPointIds.has(row.employee.id) ? <small className="is-terminated" title="O último registro do ponto no período está como SAIU, mas o cadastro continua ativo.">Saiu no ponto. Conferir cadastro</small> : null}
                   </div>
                 </td>
                 <td>{formatCpf(row.employee.cpf)}</td>

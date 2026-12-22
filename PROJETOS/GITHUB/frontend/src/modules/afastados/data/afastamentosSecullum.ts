@@ -14,7 +14,7 @@ export type AfastamentoSecullum = {
 };
 
 export async function listarAfastamentosSecullum(userId: string | undefined, dataInicio: string, dataFim: string) {
-  if (!firebaseApp) throw new Error("Firebase nao inicializado.");
+  if (!firebaseApp) throw new Error("Firebase não inicializado.");
   await exigirSessaoServidor(userId);
   const callable = httpsCallable<{ dataInicio: string; dataFim: string }, { afastamentos: AfastamentoSecullum[]; campos: string[] }>(
     getFunctions(firebaseApp, "southamerica-east1"),
@@ -64,7 +64,7 @@ type SincronizarInput = {
 };
 
 export async function sincronizarAfastamentoSecullum(userId: string | undefined, input: SincronizarInput) {
-  if (!firebaseApp) throw new Error("Firebase nao inicializado.");
+  if (!firebaseApp) throw new Error("Firebase não inicializado.");
   await exigirSessaoServidor(userId);
   const callable = httpsCallable<SincronizarInput, { ok: boolean }>(
     getFunctions(firebaseApp, "southamerica-east1"),

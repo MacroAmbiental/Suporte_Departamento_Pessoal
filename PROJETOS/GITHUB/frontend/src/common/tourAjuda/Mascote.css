@@ -1,0 +1,135 @@
+.mascote {
+  display: block;
+  animation: mascote-flutua 3s ease-in-out infinite;
+}
+
+.mascote__olhos {
+  transform-box: view-box;
+  transform-origin: 65px 70px;
+  animation: mascote-pisca 4.5s infinite;
+}
+
+.mascote__boca {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.mascote__boca {
+  transform-origin: top center;
+}
+
+.mascote.is-falando .mascote__boca {
+  animation: mascote-fala 0.18s ease-in-out infinite alternate;
+}
+
+.mascote__pata {
+  transform-box: view-box;
+  transform-origin: 98px 130px;
+  animation: mascote-acena 2.8s ease-in-out infinite;
+}
+
+@keyframes mascote-flutua {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes mascote-pisca {
+  0%,
+  93%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes mascote-fala {
+  from {
+    transform: scaleY(1);
+  }
+  to {
+    transform: scaleY(1.9);
+  }
+}
+
+@keyframes mascote-acena {
+  0%,
+  55%,
+  100% {
+    transform: rotate(0);
+  }
+  65% {
+    transform: rotate(-16deg);
+  }
+  75% {
+    transform: rotate(10deg);
+  }
+  85% {
+    transform: rotate(-10deg);
+  }
+}
+
+/* Gatilho do jogo escondido: o cartão de ponto balança a cada clique, sem cursor
+   de "clicável" pra não entregar o segredo. */
+.mascote__cartao.is-batido {
+  transform-box: view-box;
+  transform-origin: 42px 116px;
+  animation: mascote-cartao 0.35s ease-out;
+}
+
+@keyframes mascote-cartao {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  30% {
+    transform: rotate(-14deg);
+  }
+  65% {
+    transform: rotate(10deg);
+  }
+}
+
+.mascote.is-parado,
+.mascote.is-parado * {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascote,
+  .mascote__olhos,
+  .mascote__pata,
+  .mascote.is-falando .mascote__boca,
+  .mascote__cartao.is-batido {
+    animation: none;
+  }
+}
+
+/* Tufos da coruja: balançam de leve, como pena ao vento. */
+.mascote__tufos {
+  transform-box: view-box;
+  transform-origin: 65px 40px;
+  animation: mascote-tufos 3.2s ease-in-out infinite;
+}
+
+@keyframes mascote-tufos {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  50% {
+    transform: rotate(-2deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascote__tufos {
+    animation: none;
+  }
+}

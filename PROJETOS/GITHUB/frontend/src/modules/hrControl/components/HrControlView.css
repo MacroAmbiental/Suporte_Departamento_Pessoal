@@ -102,3 +102,147 @@
 .hr-control-page .hr-month-percent-column strong,
 .hr-control-page .hr-month-percent-column b { font-size: 13px; }
 .hr-control-page .hr-daily-column-chart .hr-month-percent-column b { font-size: 12px; }
+
+/* Aviso da aba Tipos de Faltas (22/12/2026) */
+.hr-control-page .hr-aviso-todas-ausencias {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 14px 18px;
+  border: 1px solid rgba(54, 169, 246, 0.35);
+  border-radius: 14px;
+  background: color-mix(in srgb, #36a9f6 8%, var(--surface));
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.hr-control-page .hr-aviso-todas-ausencias svg {
+  flex: none;
+  margin-top: 2px;
+  color: #2f91c5;
+}
+
+/* ---- Aba Geral em capítulos (22/12/2026) ---- */
+.hr-control-page .hr-capitulo {
+  display: grid;
+  gap: 14px;
+  margin-top: 26px;
+}
+.hr-control-page .hr-capitulo:first-of-type { margin-top: 6px; }
+.hr-control-page .hr-capitulo__topo {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+.hr-control-page .hr-capitulo__num {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #1f95ed;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 800;
+}
+.hr-control-page .hr-capitulo__topo h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.hr-control-page .hr-capitulo__frase {
+  max-width: 980px;
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 15px;
+  line-height: 1.55;
+}
+.hr-control-page .hr-capitulo__frase b { color: var(--text); font-weight: 800; }
+.hr-control-page .hr-capitulo__frase b.is-pior { color: #d9364a; }
+.hr-control-page .hr-capitulo__frase b.is-melhor { color: #0a8a5e; }
+
+/* Números principais maiores */
+.hr-control-page .hr-metricas-principais .hr-metric-card { min-height: 128px; }
+.hr-control-page .hr-metricas-principais .hr-metric-copy strong { font-size: clamp(28px, 2.1vw, 36px); }
+
+/* Mais números: recolhidos, menores */
+.hr-control-page .hr-mais-numeros > summary {
+  width: fit-content;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.hr-control-page .hr-mais-numeros[open] > summary { margin-bottom: 12px; }
+.hr-control-page .hr-metricas-compactas { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; }
+.hr-control-page .hr-metricas-compactas .hr-metric-card { min-height: 0; padding: 12px; grid-template-columns: 36px minmax(0, 1fr); gap: 10px; }
+.hr-control-page .hr-metricas-compactas .hr-metric-icon { width: 36px; height: 36px; }
+.hr-control-page .hr-metricas-compactas .hr-metric-icon svg { width: 18px; height: 18px; }
+.hr-control-page .hr-metricas-compactas .hr-metric-copy strong { font-size: 20px; }
+@media (max-width: 1500px) {
+  .hr-control-page .hr-metricas-compactas { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+}
+
+/* Capítulo com um gráfico só, largura inteira */
+.hr-control-page .hr-capitulo--largo { grid-template-columns: minmax(0, 1fr) !important; }
+
+/* Quem precisa de atenção */
+.hr-control-page .hr-atencao__faixas {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.hr-control-page .hr-atencao__faixa {
+  --tom: #ec6b35;
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--tom) 55%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--tom) 14%, transparent);
+  color: #f5f8fb;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  transition: background 0.18s ease;
+}
+.hr-control-page .hr-atencao__faixa:hover { background: color-mix(in srgb, var(--tom) 26%, transparent); }
+.hr-control-page .hr-atencao__faixa.is-amarelo { --tom: #ffc043; }
+.hr-control-page .hr-atencao__faixa.is-vermelho { --tom: #ff6679; }
+.hr-control-page .hr-atencao__faixa strong { color: var(--tom); font-size: 30px; font-weight: 800; line-height: 1.1; }
+.hr-control-page .hr-atencao__faixa span { color: #d5e0e8; font-size: 13px; font-weight: 700; }
+.hr-control-page .hr-atencao__lista {
+  display: grid;
+  gap: 2px;
+  min-height: 0;
+  margin: 0;
+  padding: 0 6px 0 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.hr-control-page .hr-atencao__lista li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 12px;
+  align-items: baseline;
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+.hr-control-page .hr-atencao__lista li:nth-child(odd) { background: rgba(255, 255, 255, 0.05); }
+.hr-control-page .hr-atencao__lista span { overflow: hidden; color: #f5f8fb; font-size: 13px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.hr-control-page .hr-atencao__lista b { color: #ffc043; font-size: 13px; }
+.hr-control-page .hr-atencao__lista small { color: #d5e0e8; font-size: 12px; }
+.hr-control-page .hr-metric-grid.hr-metricas-tres { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 1050px) {
+  .hr-control-page .hr-metric-grid.hr-metricas-tres { grid-template-columns: minmax(0, 1fr); }
+}

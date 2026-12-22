@@ -1,4 +1,5 @@
 import { timekeepingTeamStructure } from "@/modules/timekeeping/utils/teamStructure";
+import { dayTeamFromPeriods, useDayTeamPeriods } from "../data/dayTeamPeriods";
 import { useCallback, useMemo, useState } from "react";
 import { useDomainData } from "@/hooks/useDomainData";
 import { useAuth } from "@/hooks/useAuth";
@@ -228,6 +229,8 @@ export function useTimekeepingModel() {
     return belongsToSelectedDate && admittedForSelectedDate;
   }), [employeesForTimekeeping, recordEmployeeIdsForSelectedDate, filters.date]);
 
+  // Períodos de equipe do dia (dayTeamPeriods): valem para quem ainda não tem ponto salvo.
+  const dayTeamPeriods = useDayTeamPeriods();
   const dayTeamByEmployee = useMemo(() => new Map(data.timeRecords
     .filter(record => record.date === filters.date)
     .map(record => [record.employeeId, record.dayTeamId])), [data.timeRecords, filters.date]);
@@ -235,8 +238,8 @@ export function useTimekeepingModel() {
     (!filterSets.realTeams.size || filterSets.realTeams.has(
       data.timeRecords.find(record => record.date === filters.date && record.employeeId === employee.id)?.realTeamId || employeeTeamId(employee)
     )) &&
-    (!filterSets.dayTeams.size || filterSets.dayTeams.has(dayTeamByEmployee.get(employee.id) ?? employeeTeamId(employee))),
-  ), [employeesBeforeTeamFilters, data.timeRecords, filters.date, filterSets.realTeams, filterSets.dayTeams, employeeTeamId, dayTeamByEmployee]);
+    (!filterSets.dayTeams.size || filterSets.dayTeams.has(dayTeamByEmployee.get(employee.id) ?? dayTeamFromPeriods(employee.id, filters.date) ?? employeeTeamId(employee))),
+  ), [employeesBeforeTeamFilters, data.timeRecords, filters.date, filterSets.realTeams, filterSets.dayTeams, employeeTeamId, dayTeamByEmployee, dayTeamPeriods]);
 
   // Relatório por período: a lista da tela vale só para filters.date, então
   // quem foi desligado (ou admitido) depois de um dia do período sumia do
@@ -271,10 +274,10 @@ export function useTimekeepingModel() {
         && (!filterSets.cpfs.size || filterSets.cpfs.has(employee.cpf?.trim() || ""))
         && (!filterSets.search || employee.name.toLowerCase().includes(filterSets.search))
         && (!filterSets.realTeams.size || filterSets.realTeams.has(recordForDate?.realTeamId || employeeTeamId(employee)))
-        && (!filterSets.dayTeams.size || filterSets.dayTeams.has(recordForDate?.dayTeamId ?? employeeTeamId(employee)))
+        && (!filterSets.dayTeams.size || filterSets.dayTeams.has(recordForDate?.dayTeamId ?? dayTeamFromPeriods(employee.id, date) ?? employeeTeamId(employee)))
       );
     });
-  }, [data.employees, filterSets, employeeTeamId]);
+  }, [data.employees, filterSets, employeeTeamId, dayTeamPeriods]);
 
   const employeeOptions = useMemo(
     () => sortOptions(employeesForTimekeeping.map((item) => ({ value: item.id, label: item.name }))),

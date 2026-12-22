@@ -1,5 +1,7 @@
 import { journeyFieldsOf } from "@/modules/workJourney/workJourneyModel";
 import ModalPortal from "@/modules/shared/ModalPortal";
+import { CircleAlert, LockKeyhole } from "lucide-react";
+import "@/common/movimento/movimento.css";
 import { employeeLeadershipChanges, groupLeadershipEmployees, type EmployeeStructureSelection } from "@/common/utils/teamLeadership";
 import { archiveEmployeeProcess } from "@/modules/employeeProcesses/utils/processHistory";
 import { todayISO } from "@/utils/format";
@@ -79,6 +81,7 @@ import type {
 } from "@/types/domain";
 import { createId, getAlertStatus } from "@/utils/format";
 import { resolveTeamNameOn } from "@/common/utils/teamNameHistory";
+import { avisar } from "@/common/movimento/avisos";
 
 type CollectionName = keyof DomainSnapshot;
 type Entity = { id: string };
@@ -92,6 +95,8 @@ type AccessKeyConfirmationOptions = {
 };
 type AccessKeyRequest = Required<AccessKeyConfirmationOptions> & {
   resolve: (allowed: boolean) => void;
+  // Tela onde foi pedida: saiu dela, a janela fecha (22/12/2026).
+  rota: string;
 };
 type DeleteOptions = {
   skipAccessKey?: boolean;
@@ -511,6 +516,10 @@ export const DomainDataContext = createContext<DomainDataContextValue | undefine
 export function DomainDataProvider({ children }: { children: ReactNode }) {
   const { can, user } = useAuth();
   const location = useLocation();
+  // Tela = caminho + aba (?tab=): Tabela salarial é uma aba de Funcionários.
+  const rotaAtual = `${location.pathname}#${new URLSearchParams(location.search).get("tab") ?? ""}`;
+  const rotaAtualRef = useRef(rotaAtual);
+  rotaAtualRef.current = rotaAtual;
   const currentScreen = useMemo(() => screenFromPathname(location.pathname), [location.pathname]);
   const activeCollections = useMemo(() => collectionsForScreen(currentScreen), [currentScreen]);
   const realtimeCollections = useMemo(() => realtimeCollectionsForScreen(currentScreen), [currentScreen]);
@@ -687,12 +696,13 @@ export function DomainDataProvider({ children }: { children: ReactNode }) {
     const activeAccessKeys = snapshot.accessKeys.filter((key) => key.active !== false);
 
     if (!activeAccessKeys.length) {
-      window.alert("Nenhuma chave de acesso ativa foi encontrada na coleção accessKeys.");
+      avisar({ tipo: "erro", titulo: "Nenhuma chave de acesso cadastrada.", texto: "Peça ao TI para criar uma." });
       return false;
     }
 
     return new Promise<boolean>((resolve) => {
       setAccessKeyRequest({
+        rota: rotaAtualRef.current,
         title: options.title || "Chave de acesso obrigatória",
         description: options.description || "Informe uma chave de acesso ativa cadastrada na coleção accessKeys para continuar.",
         confirmLabel: options.confirmLabel || "Validar chave",
@@ -712,6 +722,13 @@ export function DomainDataProvider({ children }: { children: ReactNode }) {
     setAccessKeyBusy(false);
     request?.resolve(false);
   }, [accessKeyRequest]);
+
+  // A janela da chave é global: sem isto ela continuava aberta ao trocar de
+  // tela (ex.: abria a Tabela salarial e ia para outra tela). Saiu da tela
+  // que pediu a chave = cancelar.
+  useEffect(() => {
+    if (accessKeyRequest && accessKeyRequest.rota !== rotaAtual) cancelAccessKeyRequest();
+  }, [rotaAtual, accessKeyRequest, cancelAccessKeyRequest]);
 
   const submitAccessKey = useCallback(async (event: FormEvent) => {
     event.preventDefault();
@@ -1185,7 +1202,7 @@ export function DomainDataProvider({ children }: { children: ReactNode }) {
       return next;
     });
     const saved = systemUser;
-    registerUndo(existing ? "Usuario editado." : "Usuario criado.", async () => {
+    registerUndo(existing ? "Usuário editado." : "Usuário criado.", async () => {
       if (existing) {
         await restoreItem("systemUsers", existing);
         return;
@@ -1540,7 +1557,7 @@ export function DomainDataProvider({ children }: { children: ReactNode }) {
     const employee = data.employees.find((item) => item.id === payload.employeeId);
 
     if (!node) throw new Error("Selecione um item da arvore organizacional.");
-    if (!employee) throw new Error("Selecione um funcionario valido.");
+    if (!employee) throw new Error("Selecione um funcionário válido.");
 
     const existingAssignments = data.employee_assignments.filter((assignment) => assignment.id !== payload.id);
 
@@ -1550,7 +1567,7 @@ export function DomainDataProvider({ children }: { children: ReactNode }) {
       ));
 
       if (existingCoordinator) {
-        throw new Error("Este setor ja possui coordenador. Remova ou edite o vinculo atual antes de salvar outro.");
+        throw new Error("Este setor já possui coordenador. Remova ou edite o vínculo atual antes de salvar outro.");
       }
     }
 
@@ -1562,7 +1579,7 @@ export function DomainDataProvider({ children }: { children: ReactNode }) {
       });
 
       if (alreadyLeadsAnotherSector) {
-        throw new Error("Um lider nao pode liderar varios setores. Ele pode liderar varios subsetores.");
+        throw new Error("Um líder não pode liderar vários setores. Ele pode liderar vários subsetores.");
       }
     }
 
@@ -2106,7 +2123,7 @@ export function DomainDataProvider({ children }: { children: ReactNode }) {
       ));
 
       if (duplicate) {
-        throw new Error(`CPF ja cadastrado para ${duplicate.name || "funcionario existente"}.`);
+        throw new Error(`CPF já cadastrado para ${duplicate.name || "funcionário existente"}.`);
       }
     }
 
@@ -2428,15 +2445,26 @@ export function DomainDataProvider({ children }: { children: ReactNode }) {
     <DomainDataContext.Provider value={value}>
       {children}
       {accessKeyRequest ? (
-        <ModalPortal className="modal-backdrop" role="presentation">
-          <form className="confirm-modal" role="dialog" aria-modal="true" onSubmit={submitAccessKey}>
-            <h2>{accessKeyRequest.title}</h2>
+        <ModalPortal
+          className="modal-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !accessKeyBusy) cancelAccessKeyRequest();
+          }}
+        >
+          <form className="confirm-modal janela-chave" role="dialog" aria-modal="true" aria-labelledby="janela-chave-titulo" onSubmit={submitAccessKey}>
+            <span className="janela-icone" aria-hidden="true">
+              <LockKeyhole size={24} />
+            </span>
+            <h2 id="janela-chave-titulo">{accessKeyRequest.title}</h2>
             <p>{accessKeyRequest.description}</p>
-            <label className="field">
+            <label className={`janela-chave__campo${accessKeyError ? " is-erro" : ""}`}>
               Chave de acesso
               <input
                 autoFocus
                 type="password"
+                autoComplete="off"
+                placeholder="Digite a chave"
                 value={accessKeyInput}
                 onChange={(event) => {
                   setAccessKeyInput(event.target.value);
@@ -2445,11 +2473,16 @@ export function DomainDataProvider({ children }: { children: ReactNode }) {
                 disabled={accessKeyBusy}
               />
             </label>
-            {accessKeyError ? <span className="login-error">{accessKeyError}</span> : null}
+            {accessKeyError ? (
+              <p className="janela-chave__erro" role="alert">
+                <CircleAlert size={15} aria-hidden="true" />
+                {accessKeyError}
+              </p>
+            ) : null}
             <div className="form-actions">
               <button className="btn btn-ghost" type="button" disabled={accessKeyBusy} onClick={cancelAccessKeyRequest}>Cancelar</button>
-              <button className="btn btn-danger" type="submit" disabled={accessKeyBusy}>
-                {accessKeyBusy ? "Validando..." : accessKeyRequest.confirmLabel}
+              <button className="btn btn-primary" type="submit" disabled={accessKeyBusy}>
+                {accessKeyBusy ? "Conferindo..." : accessKeyRequest.confirmLabel}
               </button>
             </div>
           </form>

@@ -210,7 +210,7 @@ export function CidPieChart({
   let cursor = 0;
 
   if (!total) {
-    return <div className="hr-empty-chart">Sem CIDs registrados nos atestados do periodo.</div>;
+    return <div className="hr-empty-chart">Sem CIDs registrados nos atestados do período.</div>;
   }
 
   return (

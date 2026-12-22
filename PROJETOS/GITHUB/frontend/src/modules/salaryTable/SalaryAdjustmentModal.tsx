@@ -133,7 +133,7 @@ export default function SalaryAdjustmentModal({ plan, canAdjust, onCancel, onSav
 
               {plan.review.length ? (
                 <details className="salary-adjust-alert">
-                  <summary><AlertTriangle size={18} aria-hidden /> <strong>{plan.review.length} funcionário(s) para conferir</strong> — não serão alterados</summary>
+                  <summary><AlertTriangle size={18} aria-hidden /> <strong>{plan.review.length} funcionário(s) para conferir</strong>. Eles não serão alterados</summary>
                   <ul>{plan.review.map((item) => <li key={item.employee.id}><strong>{item.employee.name}</strong> · {item.employee.position || item.employee.role} · {formatCurrency(Number(item.employee.salary) || 0)} — {item.reason}</li>)}</ul>
                 </details>
               ) : null}

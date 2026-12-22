@@ -16,6 +16,7 @@ import { processEntryDate } from "../utils/processEntryDate";
 import { addDays, isInExperience, terminationModes, dismissalModeOptions, dismissalVariants, dismissalInitiatives } from "../utils/experience";
 import { justCauseReasons, parseJustCauseReasons } from "../utils/justCauseReasons";
 import MultiSelect from "@/common/components/MultiSelect";
+import { perguntar } from "@/common/movimento/perguntas";
 const modes = { ...terminationModes, experience: "Contrato de Experiência" };
 export default function ProcessModalityEditor({ employee }: { employee: Employee }) {
   const data = useDomainData();
@@ -86,7 +87,7 @@ export default function ProcessModalityEditor({ employee }: { employee: Employee
   }
   async function tearNotice() {
     if (busy || !hasNotice || !can("employees", "edit")) return;
-    if (!window.confirm(`Deseja rasgar o aviso prévio de ${employee.name}? O processo de desligamento será cancelado e o funcionário voltará a ficar ativo.`)) return;
+    if (!(await perguntar({ titulo: `Rasgar o aviso prévio de ${employee.name}?`, texto: "O desligamento é cancelado e ele volta a ficar ativo.", confirmar: "Rasgar aviso" }))) return;
 
     const current = data.employees.find((item) => item.id === employee.id);
     if (!current || current.status === "terminated" || current.registrationData?.dismissalApprovedAt) { setMessage("Este processo não permite alteração."); return; }
@@ -137,7 +138,7 @@ export default function ProcessModalityEditor({ employee }: { employee: Employee
 
   async function failNotice() {
     if (busy || !hasNotice || !can("employees", "edit")) return;
-    if (!window.confirm(`Deseja marcar que ${employee.name} não cumpriu o aviso prévio? O funcionário será desativado hoje e o aviso será encerrado.`)) return;
+    if (!(await perguntar({ titulo: `${employee.name} não cumpriu o aviso?`, texto: "Ele é desativado hoje e o aviso se encerra.", perigo: true }))) return;
 
     const current = data.employees.find((item) => item.id === employee.id);
     if (!current || current.status === "terminated" || current.registrationData?.dismissalApprovedAt) { setMessage("Este processo não permite alteração."); return; }
@@ -229,9 +230,9 @@ export default function ProcessModalityEditor({ employee }: { employee: Employee
             <span>Novo tipo de desligamento</span>
             <select required value={mode} onChange={(event) => { if (event.target.value === "suspension") { setSuspensionOpen(true); return; } setMode(event.target.value); setVariant(""); setInitiative(""); setConfirmed(false); setMessage(""); }}>
               <option value="">Selecione o tipo</option>
-              {dismissalModeOptions.map((value) => <option key={value} value={value} disabled={!canUseTerminationMode(employee, value)}>{terminationModes[value]}{!canUseTerminationMode(employee, value) ? " — Bloqueado para contrato" : ""}</option>)}
+              {dismissalModeOptions.map((value) => <option key={value} value={value} disabled={!canUseTerminationMode(employee, value)}>{terminationModes[value]}{!canUseTerminationMode(employee, value) ? " (bloqueado para contrato)" : ""}</option>)}
               <option value="suspension">Suspensão</option>
-              <option value="experience" disabled={contractEmployee}>Contrato de Experiência{contractEmployee ? " — Bloqueado para contrato" : ""}</option>
+              <option value="experience" disabled={contractEmployee}>Contrato de Experiência{contractEmployee ? " (bloqueado para contrato)" : ""}</option>
             </select>
           </label>
         </div>

@@ -28,6 +28,7 @@ import type {
   StandardDocumentRoleOption,
   StandardDocumentsScopeType,
 } from "@/modules/records/types";
+import { avisar } from "@/common/movimento/avisos";
 
 export function useRecordsModel() {
   const data = useDomainData();
@@ -318,7 +319,7 @@ export function useRecordsModel() {
 
     const nextNames = parseStandardDocumentNames(standardDocsText);
     if (!nextNames.length) {
-      window.alert("Informe ao menos um documento padrão.");
+      avisar({ tipo: "alerta", titulo: "Falta o documento padrão.", texto: "Informe pelo menos um." });
       return;
     }
 
@@ -327,7 +328,7 @@ export function useRecordsModel() {
       .filter((company): company is NonNullable<typeof company> => Boolean(company));
 
     if (!companiesToUpdate.length) {
-      window.alert("Nenhuma empresa encontrada para esta fun\u00e7\u00e3o.");
+      avisar({ tipo: "alerta", titulo: "Esta função não está em nenhuma empresa." });
       return;
     }
 
@@ -345,7 +346,7 @@ export function useRecordsModel() {
       setStandardDocsModalOpen(false);
     } catch (error) {
       console.error(error);
-      window.alert(error instanceof Error ? error.message : "Não foi possível salvar os documentos padrões.");
+      avisar({ tipo: "erro", titulo: "Documentos padrão não salvos.", texto: error instanceof Error ? error.message : undefined });
     } finally {
       setSavingStandardDocs(false);
     }
@@ -417,7 +418,7 @@ export function useRecordsModel() {
       setWizardOpen(false);
     } catch (error) {
       console.error(error);
-      window.alert(error instanceof Error ? error.message : "Não foi possível salvar o documento no banco de dados.");
+      avisar({ tipo: "erro", titulo: "Documento não salvo.", texto: error instanceof Error ? error.message : undefined });
     }
   }
 
@@ -622,7 +623,7 @@ export function useRecordsModel() {
         const activeAlerts = data.documentAlerts.filter((alert) => alert.documentId === document.id && alert.status !== "completed");
 
         if (activeAlerts.length && !permissions.canEditAlerts) {
-          window.alert("Seu usuário precisa de permissão para editar notificações antes de excluir documentos com alertas ativos.");
+          avisar({ tipo: "alerta", titulo: "Este documento tem alerta ativo.", texto: "Para excluir, você precisa poder editar Notificações." });
           return;
         }
 
@@ -655,7 +656,7 @@ export function useRecordsModel() {
       });
     } catch (error) {
       console.error(error);
-      window.alert(error instanceof Error ? error.message : "Não foi possível anexar o documento.");
+      avisar({ tipo: "erro", titulo: "Documento não anexado.", texto: error instanceof Error ? error.message : undefined });
     }
   }
 
@@ -717,7 +718,7 @@ export function useRecordsModel() {
     const notifyDate = dueDate ? subtractDaysFromISODate(dueDate, advanceDays) : "";
     // Alerta novo precisa de vencimento: sem ele não há o que avisar.
     if (!isEditingAlert && !dueDate) {
-      window.alert("Informe o vencimento (ou a data de realizado) para criar o alerta.");
+      avisar({ tipo: "alerta", titulo: "Falta a data do alerta.", texto: "Informe o vencimento ou quando foi feito." });
       return;
     }
     const now = new Date().toISOString();
@@ -731,7 +732,7 @@ export function useRecordsModel() {
       if (!hasAttachmentChange && !hasDateChanges) return true;
 
       if (!permissions.canEditDocuments) {
-        window.alert("Seu usuario precisa de permissao para editar registros antes de alterar o documento.");
+        avisar({ tipo: "alerta", titulo: "Você não pode alterar documentos.", texto: "Peça a permissão de editar Documentos." });
         return false;
       }
 
@@ -794,7 +795,7 @@ export function useRecordsModel() {
             setAlertEditorOpen(false);
           } catch (error) {
             console.error(error);
-            window.alert(error instanceof Error ? error.message : "Não foi possível salvar o alerta.");
+            avisar({ tipo: "erro", titulo: "Alerta não salvo.", texto: error instanceof Error ? error.message : undefined });
           }
         },
       });
@@ -827,7 +828,7 @@ export function useRecordsModel() {
       setAlertEditorOpen(false);
     } catch (error) {
       console.error(error);
-      window.alert(error instanceof Error ? error.message : "Não foi possível salvar o alerta.");
+      avisar({ tipo: "erro", titulo: "Alerta não salvo.", texto: error instanceof Error ? error.message : undefined });
     }
   }
 
@@ -840,13 +841,13 @@ export function useRecordsModel() {
       await action.onConfirm();
     } catch (error) {
       console.error(error);
-      window.alert(error instanceof Error ? error.message : "Não foi possível concluir a ação.");
+      avisar({ tipo: "erro", titulo: "Não deu certo.", texto: error instanceof Error ? error.message : undefined });
     }
   }
 
   function openDocument(document: EmployeeDocument) {
     openEmployeeDocumentFile(document.fileUrl, document.name).catch((error) => {
-      window.alert(error instanceof Error ? error.message : "Não foi possível abrir o documento.");
+      avisar({ tipo: "erro", titulo: "O documento não abriu.", texto: error instanceof Error ? error.message : undefined });
     });
   }
 

@@ -10,7 +10,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDomainData } from "@/hooks/useDomainData";
 import { useAuth } from "@/hooks/useAuth";
-import { cidDetailsFromValue } from "@/modules/timekeeping/data/cidCatalog";
+import { cidDetailsForReport } from "@/modules/timekeeping/data/cidCatalog";
 import { employeeEffectiveStatusForDate } from "@/modules/timekeeping/hooks/useTimekeepingModel";
 import { cachedAbsenceDay, dayVersionsFrom, ensureAbsenceDays } from "@/modules/hrControl/utils/absenceDayCache";
 import { employeesWithElevenConfirmedAbsences } from "@/modules/hrControl/utils/absenteeismStreak";
@@ -821,7 +821,7 @@ export function useHrControl() {
       if (!classification || !selectedAbsenceTypes.has(classification.type)) return false;
     }
     if (selectedCidCategories.size && record.status === "medical_certificate") {
-      const details = cidDetailsFromValue(record.cid || "");
+      const details = cidDetailsForReport(record.cid || "");
       const category = details.hasCode ? details.category : `Sem CID - ${details.category}`;
       if (!selectedCidCategories.has(category)) return false;
     }
@@ -984,8 +984,20 @@ export function useHrControl() {
     [annualSavedDayTables, savedDayTables],
   );
   const streakVersionsKey = streakDates.map((date) => `${date}${streakVersionByDate.get(date) || ""}`).join(",");
+  // 22/12/2026: a sequência só serve quando o % Absenteísmo exclui quem abandonou
+  // (card só com Falta + "considerar faltas consecutivas"), salvo ou no rascunho
+  // da configuração. Fora disso não busca nada e o card não fica esperando.
+  const exclusaoPorSequencia = (settings: CardPreferences | null) => Boolean(settings &&
+    settings.types.includes("confirmed") && !settings.types.includes("certificate") && settings.considerConsecutiveAbsences);
+  const precisaSequencia = exclusaoPorSequencia(cardSettings.absenteeism) ||
+    (editingCard === "absenteeism" && exclusaoPorSequencia(draftCard));
   useEffect(() => {
     if (!savedDayTablesReady) return undefined;
+    if (!precisaSequencia) {
+      // Chave própria: se a regra for ligada depois, busca de verdade.
+      setStreakPointData({ key: "desligada", status: "ready", records: [] });
+      return undefined;
+    }
     if (!streakDates.length) {
       setStreakPointData({ key: streakDatesKey, status: "ready", records: [] });
       return undefined;
@@ -1007,12 +1019,13 @@ export function useHrControl() {
     return () => { active = false; };
     // streakVersionsKey resume as datas e as versões de cada dia.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [savedDayTablesReady, streakVersionsKey]);
+  }, [savedDayTablesReady, streakVersionsKey, precisaSequencia]);
   const excludedFromAbsenteeism = useMemo(() => {
     if (!savedDayTablesReady || streakPointData.status !== "ready" || streakPointData.key !== streakDatesKey) return new Set<string>();
     return employeesWithElevenConfirmedAbsences(streakDatesByEmployee, streakPointData.records);
   }, [savedDayTablesReady, streakDatesByEmployee, streakDatesKey, streakPointData]);
-  const absenteeismStreakReady = savedDayTablesReady && streakPointData.status === "ready" && streakPointData.key === streakDatesKey;
+  const absenteeismStreakReady = savedDayTablesReady &&
+    (!precisaSequencia || (streakPointData.status === "ready" && streakPointData.key === streakDatesKey));
 
   const recordByEmployeeDate = useMemo(() => {
     const map = new Map<string, TimeRecord>();
@@ -1071,6 +1084,19 @@ export function useHrControl() {
     teamGroupFor,
     timekeepingSettingsByCompanyId,
   ]);
+
+  // Quadros por equipe (22/12/2026): o título diz "faltas + atestados", mas
+  // contavam também folga, férias e afastamento, e em qualquer dia (inclusive
+  // sábado, domingo e feriado), enquanto o divisor só tem dias úteis. Daí o
+  // % passava de 100. Agora: só falta e atestado, nos mesmos dias úteis do divisor.
+  const teamMissedRecords = useMemo(
+    () => classifiedRecords.filter(({ record, classification }) => {
+      if (classification.type !== "confirmed" && classification.type !== "certificate") return false;
+      const employee = employeeById.get(record.employeeId);
+      return Boolean(employee) && isUsefulSavedWorkday(employee!, record.date, timekeepingSettingsByCompanyId);
+    }),
+    [classifiedRecords, employeeById, timekeepingSettingsByCompanyId],
+  );
 
   const unjustifiedAbsenceRuns = useMemo<UnjustifiedAbsenceRun[]>(() => {
     // Status por funcionário → data, agrupado numa passada (antes cada funcionário varria todos os registros).
@@ -1198,48 +1224,32 @@ export function useHrControl() {
       .sort((left, right) => right.value - left.value || compareText(left.label, right.label));
   }, [baseFilteredRecords, employeeById, teamGroupFor]);
 
+  // HE por mês (22/12/2026): somava só os pontos do período filtrado, mas
+  // abria uma barra para cada mês com ponto salvo, e os meses de fora
+  // apareciam com 0:00. Agora soma os 12 meses carregados para os gráficos
+  // mensais, só nos meses que têm ponto salvo.
   const overtimeByMonth = useMemo<ChartRow[]>(() => {
     const totals = new Map<string, number>();
-    const monthKeys = new Set<string>();
-
-    const rangeStart = customRangeActive && startDate ? startDate.slice(0, 7) : monthAnchorDate.slice(0, 7);
-    const rangeEnd = customRangeActive && endDate ? endDate.slice(0, 7) : monthAnchorDate.slice(0, 7);
-    const monthCursor = new Date(`${rangeStart}-01T00:00:00`);
-    const monthStop = new Date(`${rangeEnd}-01T00:00:00`);
-
-    while (monthCursor <= monthStop) {
-      const key = `${monthCursor.getFullYear()}-${String(monthCursor.getMonth() + 1).padStart(2, "0")}`;
-      totals.set(key, 0);
-      monthKeys.add(key);
-      monthCursor.setMonth(monthCursor.getMonth() + 1);
-    }
-
-    savedDayTables
+    monthlySavedDayTables
       .filter((table) => savedDayMatchesCompany(table, selectedCompanyIds, restrictCompanyScope))
-      .map((table) => monthKey(table.date))
-      .forEach((key) => {
-        if (!monthKeys.has(key)) monthKeys.add(key);
-        if (!totals.has(key)) totals.set(key, 0);
-      });
-
-    baseFilteredRecords.forEach((record) => {
+      .forEach((table) => totals.set(monthKey(table.date), totals.get(monthKey(table.date)) || 0));
+    monthlyFilteredRecords.forEach((record) => {
+      if (weekKey !== "all" && weekStartISO(record.date) !== weekKey) return;
       const hours = overtimeHours(record);
       if (hours <= 0) return;
       const key = monthKey(record.date);
       totals.set(key, (totals.get(key) || 0) + hours);
-      monthKeys.add(key);
     });
-
-    return Array.from(monthKeys)
+    return Array.from(totals.keys())
       .sort((left, right) => left.localeCompare(right))
       .slice(-12)
-      .map((key) => ({ label: monthLabel(key), value: totals.get(key) || 0, color: "#1f95ed" }));
-  }, [baseFilteredRecords, customRangeActive, endDate, monthAnchorDate, restrictCompanyScope, savedDayTables, selectedCompanyIds, startDate]);
+      .map((key) => ({ id: key, label: monthLabel(key), value: totals.get(key) || 0, color: "#1f95ed" }));
+  }, [monthlyFilteredRecords, monthlySavedDayTables, restrictCompanyScope, selectedCompanyIds, weekKey]);
 
   const teamAbsenceRows = useMemo<ChartRow[]>(() => {
     const totals = new Map<string, ChartRow>();
 
-    classifiedRecords.forEach(({ record }) => {
+    teamMissedRecords.forEach(({ record }) => {
       const group = teamGroupFor(record, employeeById.get(record.employeeId));
       const current = totals.get(group.key) || { label: group.label, detail: group.detail, value: 0, color: group.detail ? "#93c7ee" : "#59e4a2" };
       current.value += 1;
@@ -1249,13 +1259,13 @@ export function useHrControl() {
     // Sem corte: a lista rola, e as unidades sem equipe também precisam aparecer.
     return Array.from(totals.values())
       .sort((left, right) => right.value - left.value || compareText(left.label, right.label));
-  }, [classifiedRecords, employeeById, teamGroupFor]);
+  }, [teamMissedRecords, employeeById, teamGroupFor]);
 
   const teamAbsencePercentRows = useMemo<ChartRow[]>(() => {
     const missedByTeam = new Map<string, number>();
     const groups = new Map(expectedWorkDays.teamGroups);
 
-    classifiedRecords.forEach(({ record }) => {
+    teamMissedRecords.forEach(({ record }) => {
       const group = teamGroupFor(record, employeeById.get(record.employeeId));
       missedByTeam.set(group.key, (missedByTeam.get(group.key) || 0) + 1);
       groups.set(group.key, group);
@@ -1277,28 +1287,40 @@ export function useHrControl() {
       })
       .filter((row) => row.value > 0)
       .sort((left, right) => right.value - left.value || compareText(left.label, right.label));
-  }, [classifiedRecords, employeeById, expectedWorkDays, teamGroupFor]);
+  }, [teamMissedRecords, employeeById, expectedWorkDays, teamGroupFor]);
 
+  // Divisor dos gráficos mensais (22/12/2026): mesma conta de funcionário × dia
+  // do card % Absenteísmo. Antes contava só quem está empregado HOJE (as faltas
+  // de quem saiu depois entravam no numerador e o % dos meses passados subia),
+  // contava dias de férias/afastamento e dias sem ponto salvo.
   const monthlyExpectedDaysByMonth = useMemo(() => {
     const totals = new Map<string, number>();
-    // O registro do dia só importa para a equipe do dia; sem filtro de equipe não monta o mapa dos 12 meses.
-    const recordsByEmployeeDate = selectedTeamIds.size
-      ? new Map(monthlyFilteredRecords.map((record) => [`${record.employeeId}:${record.date}`, record]))
-      : null;
-    const dates = dateRange(monthlyStartDate, monthAnchorDate);
-    monthlyEmployees.forEach((employee) => dates.forEach((date) => {
-      if (employee.admissionDate && employee.admissionDate > date) return;
-      if (!isUsefulSavedWorkday(employee, date, timekeepingSettingsByCompanyId)) return;
-      if (recordsByEmployeeDate) {
-        const record = recordsByEmployeeDate.get(`${employee.id}:${date}`);
-        const teamId = record ? recordDayTeamId(record, employee) : employee.teamId || "";
-        if (!selectedTeamIds.has(teamId)) return;
-      }
-      const key = monthKey(date);
-      totals.set(key, (totals.get(key) || 0) + 1);
-    }));
+    const employees = new Map(data.employees
+      .filter((employee) => employeeMatchesBaseFilters(employee, selectedCompanyIds, restrictCompanyScope, selectedTeamIds, monthAnchorDate, true) &&
+        employeeMatchesDetailFilters(employee, detailFilterSets))
+      .map((employee) => [employee.id, employee]));
+    if (selectedTeamIds.size) monthlyFilteredRecords.forEach((record) => {
+      const employee = employeeById.get(record.employeeId);
+      if (employee) employees.set(employee.id, employee);
+    });
+    const recordByDay = new Map(monthlyFilteredRecords.map((record) => [`${record.employeeId}:${record.date}`, record]));
+    const datesByMonth = new Map<string, string[]>();
+    dateRange(monthlyStartDate, monthAnchorDate)
+      .filter((date) => monthlySavedTablesByDate.has(date))
+      .forEach((date) => datesByMonth.set(monthKey(date), [...(datesByMonth.get(monthKey(date)) || []), date]));
+    datesByMonth.forEach((dates, key) => totals.set(key, countAbsenteeismPersonDays({
+      employees: Array.from(employees.values()),
+      dates,
+      plannedWeekdays: cardSettings.planned.plannedWeekdays,
+      holidays: annualHolidayDates,
+      recordByDay,
+      teamIds: selectedTeamIds,
+      isEmployedOn: (employee, date) => employeeEffectiveStatusForDate(employee, date) !== "terminated",
+    })));
     return totals;
-  }, [monthAnchorDate, monthlyEmployees, monthlyFilteredRecords, monthlyStartDate, selectedTeamIds, timekeepingSettingsByCompanyId]);
+  }, [annualHolidayDates, cardSettings.planned.plannedWeekdays, data.employees, detailFilterSets, employeeById,
+    monthAnchorDate, monthlyFilteredRecords, monthlySavedTablesByDate, monthlyStartDate, restrictCompanyScope,
+    selectedCompanyIds, selectedTeamIds]);
 
   // Gráficos mensais: falta/atestado só em dia útil (dias previstos do card "Dias previstos", sem feriado).
   const monthlyWorkday = useMemo<CardWorkdayRule>(
@@ -1316,15 +1338,18 @@ export function useHrControl() {
       const row = months.get(monthKey(record.date));
       if (row && type) row.byType[type] = (row.byType[type] || 0) + 1;
     });
-    return Array.from(months.values()).map((row) => {
+    // Mês sem nenhum dia útil de ponto salvo sai do gráfico (22/12/2026): antes
+    // de julho/2026 não há ponto no sistema, e a barra zerada parecia queda.
+    const savedMonths = new Set(monthlySavedDayTables.map((table) => monthKey(table.date)));
+    return Array.from(months.values()).filter((row) => savedMonths.has(row.key)).map((row) => {
       const missedDays = Object.values(row.byType).reduce((sum, count) => sum + count, 0);
       return { ...row, missedDays, percent: row.workedDays ? missedDays / row.workedDays * 100 : 0 };
     });
   };
   const monthlyCountRows = useMemo(() => buildMonthlyRows(chartSettings.monthlyCount),
-    [chartSettings.monthlyCount, monthlyExpectedDaysByMonth, monthlyFilteredRecords, monthlyKeys, monthlyWorkday]);
+    [chartSettings.monthlyCount, monthlyExpectedDaysByMonth, monthlyFilteredRecords, monthlyKeys, monthlyWorkday, monthlySavedDayTables]);
   const monthlyPercentRows = useMemo(() => buildMonthlyRows(chartSettings.monthlyPercent),
-    [chartSettings.monthlyPercent, monthlyExpectedDaysByMonth, monthlyFilteredRecords, monthlyKeys, monthlyWorkday]);
+    [chartSettings.monthlyPercent, monthlyExpectedDaysByMonth, monthlyFilteredRecords, monthlyKeys, monthlyWorkday, monthlySavedDayTables]);
   const absencePieRows = useMemo<ChartRow[]>(
     () =>
       (Object.keys(absenceTypeLabels) as AbsenceType[]).map((type) => ({
@@ -1374,7 +1399,7 @@ export function useHrControl() {
       .slice(0, 24);
   }, [absenceTypeRecords, employeeById]);
 
-  const repeatedAbsenceRows = useMemo<DualChartRow[]>(() => {
+  const repeatedAbsenceAll = useMemo<DualChartRow[]>(() => {
     const totals = new Map<string, { confirmed: number; certificate: number }>();
 
     absenceTypeRecords.forEach(({ record, classification }) => {
@@ -1390,9 +1415,11 @@ export function useHrControl() {
     return Array.from(totals.entries())
       .map(([label, value]) => ({ label, primary: value.confirmed, secondary: value.certificate }))
       .filter((row) => row.primary + row.secondary > 3)
-      .sort((left, right) => (right.primary + right.secondary) - (left.primary + left.secondary) || compareText(left.label, right.label))
-      .slice(0, 36);
+      .sort((left, right) => (right.primary + right.secondary) - (left.primary + left.secondary) || compareText(left.label, right.label));
   }, [absenceTypeRecords, employeeById]);
+  // O gráfico mostra no máximo 36; a frase da aba usa a contagem inteira.
+  const repeatedAbsenceRows = useMemo(() => repeatedAbsenceAll.slice(0, 36), [repeatedAbsenceAll]);
+  const repeatedAbsenceCount = repeatedAbsenceAll.length;
 
   const cidRows = useMemo<CidCategoryRow[]>(() => {
     const categories = new Map<string, { count: number; cids: Map<string, number> }>();
@@ -1400,7 +1427,7 @@ export function useHrControl() {
     baseFilteredRecords
       .filter((record) => record.status === "medical_certificate")
       .forEach((record) => {
-        const details = cidDetailsFromValue(record.cid || "");
+        const details = cidDetailsForReport(record.cid || "");
         const category = details.hasCode ? details.category : `Sem CID - ${details.category}`;
         if (selectedCidCategories.size && !selectedCidCategories.has(category)) return;
 
@@ -1427,7 +1454,7 @@ export function useHrControl() {
     baseFilteredRecords
       .filter((record) => record.status === "medical_certificate")
       .forEach((record) => {
-        const details = cidDetailsFromValue(record.cid || "");
+        const details = cidDetailsForReport(record.cid || "");
         const category = details.hasCode ? details.category : `Sem CID - ${details.category}`;
         if (selectedCidCategories.size && !selectedCidCategories.has(category)) return;
 
@@ -1436,7 +1463,7 @@ export function useHrControl() {
         current.count += 1;
         current.employees.push({
           employeeId: record.employeeId,
-          employeeName: record.employeeName || employee?.name || "Funcionario sem nome",
+          employeeName: record.employeeName || employee?.name || "Funcionário sem nome",
           category,
           date: record.date,
           cidLabel: details.label,
@@ -1498,7 +1525,7 @@ export function useHrControl() {
     baseFilteredRecords
       .filter((record) => record.status === "medical_certificate")
       .forEach((record) => {
-        const details = cidDetailsFromValue(record.cid || "");
+        const details = cidDetailsForReport(record.cid || "");
         categories.add(details.hasCode ? details.category : `Sem CID - ${details.category}`);
       });
 
@@ -1736,6 +1763,122 @@ export function useHrControl() {
     { id: "absenteeism", label: "% Absenteísmo", value: cardMetrics.absenteeism === null ? "—" : formatPercent(cardMetrics.absenteeism), icon: ChartPie, tone: "purple", trend: trendForCard("absenteeism") },
     { id: "loss", label: "Perda $", value: formatCurrencyCompact(cardMetrics.loss), icon: DollarSign, tone: "blue", trend: trendForCard("loss") },
   ];
+
+  // Aba Geral contando a história do período (22/12/2026). Tudo aqui sai dos
+  // mesmos números dos cards e gráficos; o texto só junta e compara.
+  const mesExtenso = (key: string) => new Intl.DateTimeFormat("pt-BR", { month: "long" })
+    .format(new Date(`${key}-01T12:00:00`));
+  // Aba H extra contando a história (22/12/2026), com os mesmos números dos gráficos.
+  const mesDoGrafico = (row: ChartRow) => row.id
+    ? new Intl.DateTimeFormat("pt-BR", { month: "long" }).format(new Date(`${row.id}-01T12:00:00`)) : row.label;
+  const historiaHoraExtra = (() => {
+    const porPessoa = new Map<string, { nome: string; horas: number }>();
+    let total = 0;
+    baseFilteredRecords.forEach((record) => {
+      const horas = overtimeHours(record);
+      if (horas <= 0) return;
+      total += horas;
+      const atual = porPessoa.get(record.employeeId) || {
+        nome: employeeById.get(record.employeeId)?.name || record.employeeName || "Funcionário sem nome", horas: 0,
+      };
+      atual.horas += horas;
+      porPessoa.set(record.employeeId, atual);
+    });
+    const pessoas = Array.from(porPessoa.values()).sort((left, right) => right.horas - left.horas);
+
+    // Mesmo trecho do mês anterior (a mesma janela dos cards da aba Geral).
+    let atualJanela = 0;
+    let anteriorJanela = 0;
+    if (comparisonReady) comparisonFilteredRecords.forEach((record) => {
+      const horas = overtimeHours(record);
+      if (horas <= 0) return;
+      if (record.date >= comparisonWindow.currentStart && record.date <= comparisonWindow.currentEnd) atualJanela += horas;
+      else if (record.date >= comparisonWindow.previousStart && record.date <= comparisonWindow.previousEnd) anteriorJanela += horas;
+    });
+    const variacao = comparisonReady && anteriorJanela > 0 ? relativePercentChange(atualJanela, anteriorJanela) : null;
+
+    const meses = overtimeByMonth.filter((row) => row.value > 0);
+    const pico = meses.reduce<ChartRow | null>((top, row) => (!top || row.value > top.value ? row : top), null);
+    const totalEquipes = overtimeByTeam.reduce((sum, row) => sum + row.value, 0);
+    const top3 = overtimeByTeam.slice(0, 3);
+
+    return {
+      periodo: `${formatDate(startDate)} a ${formatDate(endDate)}`,
+      total,
+      pessoas: pessoas.length,
+      media: pessoas.length ? total / pessoas.length : 0,
+      variacao,
+      mesAnterior: monthChartLabel(monthKey(comparisonWindow.previousEnd)),
+      pico: pico ? { mes: mesDoGrafico(pico), horas: pico.value } : null,
+      ultimoMes: meses[meses.length - 1] ? { mes: mesDoGrafico(meses[meses.length - 1]), horas: meses[meses.length - 1].value } : null,
+      top3: top3.map((row) => row.label),
+      somaTop3: top3.reduce((sum, row) => sum + row.value, 0),
+      totalEquipes,
+      maisHoras: pessoas[0] || null,
+    };
+  })();
+
+  const historiaGeral = (() => {
+    const anterior = monthComparisonValues?.previous;
+    const absAnterior = anterior?.absenteeism ?? null;
+    const absAtual = cardMetrics.absenteeism;
+    const difAbs = absAtual !== null && absAnterior !== null && absAnterior !== undefined ? absAtual - absAnterior : null;
+
+    const meses = monthlyPercentRows;
+    const pior = meses.reduce<MonthChartRow | null>((top, row) => (!top || row.percent > top.percent ? row : top), null);
+    const melhor = meses.reduce<MonthChartRow | null>((low, row) => (!low || row.percent < low.percent ? row : low), null);
+    const ultimo = meses[meses.length - 1] || null;
+
+    const totalEquipes = teamAbsenceRows.reduce((sum, row) => sum + row.value, 0);
+    const top3 = teamAbsenceRows.slice(0, 3);
+    const somaTop3 = top3.reduce((sum, row) => sum + row.value, 0);
+    const maiorPercentual = teamAbsencePercentRows[0] || null;
+
+    const sequencias = {
+      recorrencia: unjustifiedAbsenceRuns.filter((run) => run.days >= 3 && run.days < 10).length,
+      alerta: unjustifiedAbsenceRuns.filter((run) => run.days >= 10 && run.days < 30).length,
+      abandono: unjustifiedAbsenceRuns.filter((run) => run.days >= 30).length,
+    };
+    const sequenciasLongas = unjustifiedAbsenceRuns.filter((run) => run.days >= 10).slice(0, 8);
+
+    // Quem mais faltou: só FALTA em dia útil (mesma regra do card Total de Faltas).
+    const faltasPorPessoa = new Map<string, ChartRow>();
+    teamMissedRecords.forEach(({ record, classification }) => {
+      if (classification.type !== "confirmed") return;
+      const employee = employeeById.get(record.employeeId);
+      const atual = faltasPorPessoa.get(record.employeeId) || {
+        label: employee?.name || record.employeeName || "Funcionário sem nome",
+        detail: teamGroupFor(record, employee).label,
+        value: 0,
+        color: "#ff6679",
+      };
+      atual.value += 1;
+      faltasPorPessoa.set(record.employeeId, atual);
+    });
+    const maisFaltas = Array.from(faltasPorPessoa.values())
+      .sort((left, right) => right.value - left.value || compareText(left.label, right.label))
+      .slice(0, 15);
+
+    return {
+      periodo: `${formatDate(startDate)} a ${formatDate(endDate)}`,
+      faltas: cardMetrics.absences,
+      atestados: cardMetrics.certificates,
+      absenteismo: absAtual,
+      difAbs,
+      mesAnterior: monthChartLabel(monthKey(comparisonWindow.previousEnd)),
+      perda: cardMetrics.loss,
+      pior: pior && pior.percent > 0 ? { mes: mesExtenso(pior.key), percent: pior.percent } : null,
+      melhor: melhor && meses.length > 1 ? { mes: mesExtenso(melhor.key), percent: melhor.percent } : null,
+      ultimo: ultimo ? { mes: mesExtenso(ultimo.key), percent: ultimo.percent } : null,
+      totalEquipes,
+      top3: top3.map((row) => row.label),
+      somaTop3,
+      maiorPercentual: maiorPercentual ? { equipe: maiorPercentual.label, percent: maiorPercentual.value } : null,
+      sequencias,
+      sequenciasLongas,
+      maisFaltas,
+    };
+  })();
   const selectedMetric = metricCards.find((card) => card.id === editingCard);
   const draftEmployeeTotal = draftCard && editingCard === "employees"
     ? employeeCardCandidates.filter((employee) =>
@@ -2107,6 +2250,7 @@ export function useHrControl() {
     activeMonitoringEmployeeIds,
     expectedWorkDays,
     unjustifiedAbsenceRuns,
+    monitoringReferenceDate,
     filteredMonitoringRuns,
     absenceMonitoringChartRows,
     absenceMonitoringPieRows,
@@ -2129,6 +2273,7 @@ export function useHrControl() {
     absencePieRows,
     warningRows,
     repeatedAbsenceRows,
+    repeatedAbsenceCount,
     cidRows,
     cidPieRows,
     selectedCidRow,
@@ -2148,6 +2293,8 @@ export function useHrControl() {
     annualTrendPreviousEnd,
     trendForCard,
     metricCards,
+    historiaGeral,
+    historiaHoraExtra,
     selectedMetric,
     draftEmployeeTotal,
     draftEmployeeTotalInRegistry,

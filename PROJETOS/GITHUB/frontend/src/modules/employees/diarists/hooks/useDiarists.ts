@@ -9,6 +9,7 @@ import { filterDiarists } from "../domain/search";
 import { summarize } from "../domain/payment";
 import { changePaymentStatus, createWorkDays } from "../domain/workDays";
 import { diaristsRepository } from "../services/diaristsRepository";
+import { avisar } from "@/common/movimento/avisos";
 
 function createId(prefix: string) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -61,7 +62,7 @@ export function useDiarists() {
   function saveDiarist() {
     if (editingDiaristId ? !canEdit : !canCreate) return;
     if (!diaristForm.name.trim() || !diaristForm.cpf.trim() || !diaristForm.role.trim()) {
-      window.alert("Informe nome, CPF e função da diarista."); return;
+      avisar({ tipo: "alerta", titulo: "Faltam dados da diarista.", texto: "Preencha nome, CPF e função." }); return;
     }
     const now = new Date().toISOString();
     if (editingDiaristId) {
@@ -74,12 +75,12 @@ export function useDiarists() {
   }
   function saveWorkDays() {
     if (!canCreate && !canEdit) return;
-    if (!workForm.diaristId) { window.alert("Selecione a diarista."); return; }
+    if (!workForm.diaristId) { avisar({ tipo: "alerta", titulo: "Escolha a diarista." }); return; }
     if (!dateRange(workForm.startDate, workForm.mode === "fixed-period" ? workForm.endDate : workForm.startDate).length) {
-      window.alert("Confira o período informado."); return;
+      avisar({ tipo: "alerta", titulo: "Confira o período." }); return;
     }
     const created = createWorkDays(workForm, workDays, createId);
-    if (!created.length) { window.alert("Todos os dias desse período já estavam lançados para essa diarista."); return; }
+    if (!created.length) { avisar({ tipo: "info", titulo: "Nada novo para lançar.", texto: "Esses dias já estavam lançados para ela." }); return; }
     persistWorkDays([...workDays, ...created]); setSelectedDiaristId(workForm.diaristId); setWorkModalOpen(false);
   }
   function updatePaymentStatus(workDay: DiaristWorkDay, status: PaymentStatus) {

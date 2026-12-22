@@ -167,7 +167,7 @@ export function AbandonmentBoard({ employees, employeeById, companies, savedDayT
                       <span>Desligado em outra tela · {formatDate(dismissedOn)}</span>
                     ) : active ? (
                       <span className={`abandonment-days ${(streak?.days || 0) >= 10 ? "is-high" : ""}`}>
-                        {streak ? `${streak.days} falta(s) seguida(s)` : "Sem falta no último ponto — conferir retorno"} · desde {formatDate(item.firstAbsenceDate)} ({calendarDaysSince(item.firstAbsenceDate, today)} dias corridos)
+                        {streak ? `${streak.days} falta(s) seguida(s)` : "Sem falta no último ponto. Conferir retorno"} · desde {formatDate(item.firstAbsenceDate)} ({calendarDaysSince(item.firstAbsenceDate, today)} dias corridos)
                       </span>
                     ) : null}
                     {active && streak ? <PendingNote streak={streak} /> : null}
@@ -296,8 +296,8 @@ function CaseModal({ item, employee, streak, team, dismissedOn, today, canEdit, 
         </button>
         <p>
           {team} · {item.companyName || "-"} · Etapa: <b>{open ? stageLabel(item.stage)
-            : dismissedOn !== undefined ? `Encerrado — desligado em outra tela em ${formatDate(dismissedOn)} (estava em ${stageLabel(item.stage)})`
-              : `Encerrado — ${item.outcome ? abandonmentOutcomeLabels[item.outcome] : ""}`}</b>
+            : dismissedOn !== undefined ? `Encerrado: desligado em outra tela em ${formatDate(dismissedOn)}, estava em ${stageLabel(item.stage)}`
+              : `Encerrado: ${item.outcome ? abandonmentOutcomeLabels[item.outcome] : ""}`}</b>
         </p>
 
         <div className="abandonment-summary">

@@ -21,6 +21,8 @@ import { openEmployeeDocumentFile, uploadEmployeeDocumentFile } from "@/services
 import { documentKindFromFileName, formatDocumentFileSize } from "@/modules/records/utils/recordsDocuments";
 import type { AlertPriority, DocumentAlert, EmployeeDocument } from "@/types/domain";
 import { badgeClass, formatDate, getAlertStatus, labelStatus, todayISO } from "@/utils/format";
+import { NumeroGiratorio } from "@/common/movimento/NumeroGiratorio";
+import { avisar } from "@/common/movimento/avisos";
 
 type AlertSection = "active" | "renewed" | "completed";
 type DueWindowFilter = "all" | "overdue" | "one-day" | "three-days";
@@ -169,7 +171,7 @@ export default function Notifications() {
   }
 
   function getEmployeeName(alert: DocumentAlert) {
-    return alertEmployee(alert)?.name || alert.employeeName || "Funcionario removido";
+    return alertEmployee(alert)?.name || alert.employeeName || "Funcionário removido";
   }
 
   function getDocumentName(alert: DocumentAlert) {
@@ -209,7 +211,7 @@ export default function Notifications() {
     () => [
       {
         key: "overdue" as DueWindowFilter,
-        label: "Ja venceram",
+        label: "Já venceram",
         value: filteredOpenAlerts.filter((alert) => matchesDueWindow(alert, "overdue", today)).length,
         tone: "black",
       },
@@ -312,13 +314,13 @@ export default function Notifications() {
     }
 
     if (!completionDraft.realizedDate) {
-      window.alert("Informe a data de realizado.");
+      avisar({ tipo: "alerta", titulo: "Falta a data de realizado." });
       return;
     }
 
     const document = data.employeeDocuments.find((item) => item.id === alert.documentId);
     if (completionDraft.replaceDocument && !completionDraft.file) {
-      window.alert("Selecione o novo documento antes de concluir.");
+      avisar({ tipo: "alerta", titulo: "Falta o documento novo.", texto: "Escolha o arquivo antes de concluir." });
       return;
     }
 
@@ -392,7 +394,7 @@ export default function Notifications() {
       resetTablePages();
     } catch (error) {
       console.error(error);
-      window.alert(error instanceof Error ? error.message : "Nao foi possivel concluir o alerta.");
+      avisar({ tipo: "erro", titulo: "Alerta não concluído.", texto: error instanceof Error ? error.message : undefined });
     } finally {
       setCompletionSaving(false);
     }
@@ -493,7 +495,7 @@ export default function Notifications() {
                 className="table-action"
                 type="button"
                 onClick={() => openEmployeeDocumentFile(document.fileUrl, document.name).catch((error) => {
-                  window.alert(error instanceof Error ? error.message : "Nao foi possivel abrir o documento.");
+                  avisar({ tipo: "erro", titulo: "O documento não abriu.", texto: error instanceof Error ? error.message : undefined });
                 })}
               >
                 <ExternalLink size={15} /> Ver
@@ -605,7 +607,7 @@ export default function Notifications() {
         <div>
           <h1 className="page-title">Notificacoes</h1>
           <p className="page-subtitle">
-            Proximos alertas aparecem somente quando entram na janela configurada em Alertar antes. Sem antecedencia, aparecem no dia do vencimento.
+            Os próximos alertas aparecem quando entram no prazo de Alertar antes. Sem antecedência, aparecem no dia do vencimento.
           </p>
         </div>
       </div>
@@ -618,7 +620,7 @@ export default function Notifications() {
             type="button"
             onClick={() => toggleDueWindowFilter(card.key)}
           >
-            <strong>{card.value}</strong>
+            <strong><NumeroGiratorio valor={card.value} /></strong>
             <span>{card.label}</span>
             <small>{dueWindowFilter === card.key ? "Filtro aplicado" : "Clique para filtrar"}</small>
           </button>
@@ -667,7 +669,7 @@ export default function Notifications() {
         }} />
       </div>
 
-      <AlertTableSection alerts={nextAlerts} type="active" title="Proximos alertas" icon={<Bell size={18} />} />
+      <AlertTableSection alerts={nextAlerts} type="active" title="Próximos alertas" icon={<Bell size={18} />} />
       <AlertTableSection alerts={programmedAlerts} type="renewed" title="Renovacoes futuras" icon={<RotateCcw size={18} />} />
       <AlertTableSection alerts={completedAlerts} type="completed" title="Arquivos concluidos" icon={<CheckCircle2 size={18} />} />
 

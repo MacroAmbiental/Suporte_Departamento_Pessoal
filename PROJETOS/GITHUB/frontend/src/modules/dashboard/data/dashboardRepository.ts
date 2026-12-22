@@ -1,20 +1,23 @@
 import {
   collection,
-  getAggregateFromServer,
   getCountFromServer,
+  getDocs,
   query,
-  sum,
   where,
 } from "firebase/firestore";
 import { firestore } from "@/services/firebase";
+import { todayISO } from "@/utils/format";
 
 export type DashboardMetrics = {
   companies: number;
   employees: number;
   employeeDocuments: number;
   benefitPlans: number;
+  benefits: number;
   talentCandidates: number;
   absences: number;
+  /** Faltas confirmadas (status FALTA) por dia salvo do mês atual. */
+  absencesByDate: Record<string, number>;
 };
 
 const emptyMetrics: DashboardMetrics = {
@@ -22,8 +25,10 @@ const emptyMetrics: DashboardMetrics = {
   employees: 0,
   employeeDocuments: 0,
   benefitPlans: 0,
+  benefits: 0,
   talentCandidates: 0,
   absences: 0,
+  absencesByDate: {},
 };
 
 let cachedMetrics: { value: DashboardMetrics; loadedAt: number } | null = null;
@@ -41,16 +46,32 @@ async function collectionCount(name: string, filterField?: string, filterValue?:
   return snapshot.data().count;
 }
 
-async function absenceTotal() {
-  if (!firestore) return 0;
+// Faltas do MÊS ATUAL (22/12/2026), no mesmo critério do card "Total de
+// Faltas" do Controle RH: pontos com status FALTA (absence_confirmed) nos dias
+// salvos. Conta direto no banco, um dia por vez, sem baixar o ponto inteiro.
+// Fim de semana e feriado saem na tela (os feriados vêm do cadastro do ponto).
+async function absencesByDate() {
+  const db = firestore;
+  if (!db) return {} as Record<string, number>;
   try {
-    const snapshot = await getAggregateFromServer(query(collection(firestore, "timekeepingDayTables")), {
-      total: sum("absenceCount"),
-    });
-    return Number(snapshot.data().total || 0);
+    const hoje = todayISO();
+    const dias = await getDocs(query(
+      collection(db, "timekeepingDayTables"),
+      where("date", ">=", `${hoje.slice(0, 7)}-01`),
+      where("date", "<=", hoje),
+    ));
+    const datas = [...new Set(dias.docs.map((doc) => String(doc.get("date") || "")).filter(Boolean))];
+    const contagens = await Promise.all(datas.map(async (date) => {
+      const snap = await getCountFromServer(query(
+        collection(db, "timeRecords", date, "employeePoints"),
+        where("status", "==", "absence_confirmed"),
+      ));
+      return [date, snap.data().count] as const;
+    }));
+    return Object.fromEntries(contagens);
   } catch (error) {
-    console.warn("Não foi possível calcular o total agregado de faltas.", error);
-    return 0;
+    console.warn("Não foi possível contar as faltas do mês.", error);
+    return {} as Record<string, number>;
   }
 }
 
@@ -66,15 +87,19 @@ export async function loadDashboardMetrics(force = false): Promise<DashboardMetr
     collectionCount("employeeDocuments"),
     collectionCount("benefitPlans"),
     collectionCount("talentCandidates"),
-    absenceTotal(),
-  ]).then(([companies, employees, employeeDocuments, benefitPlans, talentCandidates, absences]) => {
+    absencesByDate(),
+    // A tela de Benefícios lista benefitContracts (benefitPlans era o modelo antigo).
+    collectionCount("benefitContracts"),
+  ]).then(([companies, employees, employeeDocuments, benefitPlans, talentCandidates, faltasPorDia, benefits]) => {
     const value: DashboardMetrics = {
       companies,
       employees,
       employeeDocuments,
       benefitPlans,
+      benefits,
       talentCandidates,
-      absences,
+      absences: Object.values(faltasPorDia).reduce((total, n) => total + n, 0),
+      absencesByDate: faltasPorDia,
     };
     cachedMetrics = { value, loadedAt: Date.now() };
     return value;

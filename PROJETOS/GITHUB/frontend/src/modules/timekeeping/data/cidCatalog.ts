@@ -173,6 +173,50 @@ export function cidDetailsFromValue(value: string): CidDetails {
   };
 }
 
+// 22/12/2026: CID digitado no ponto que não está no catálogo caía em "Cadastrados no ponto",
+// sem categoria. Para os relatórios, agrupa pelo capítulo da CID-10 (letra + número).
+// Só na leitura: o valor gravado no ponto continua o mesmo.
+function cidChapterGroup(code: string) {
+  const match = normalizeCidCode(code).match(/^([A-Z])(\d{2})/);
+  if (!match) return "";
+  const letter = match[1];
+  const number = Number(match[2]);
+  if (letter === "A" || letter === "B") return "Infecciosas";
+  if (letter === "C" || (letter === "D" && number < 50)) return "Tumores";
+  if (letter === "D") return "Sangue e imunidade";
+  if (letter === "E") return "Endócrino e metabólico";
+  if (letter === "F") return "Saúde mental";
+  if (letter === "G") return "Neurológico";
+  if (letter === "H") return number < 60 ? "Olhos" : "Ouvido";
+  if (letter === "I") return "Circulatório";
+  if (letter === "J") return "Respiratório";
+  if (letter === "K") return number < 15 ? "Odontológico" : "Gastrointestinal";
+  if (letter === "L") return "Dermatológico";
+  if (letter === "M") return "Osteomuscular";
+  if (letter === "N") return "Geniturinário";
+  if (letter === "O") return "Gravidez e parto";
+  if (letter === "P") return "Perinatal";
+  if (letter === "Q") return "Malformações congênitas";
+  if (letter === "R") return "Sintomas gerais";
+  if (letter === "S" || letter === "T") return "Traumatismo";
+  if (letter === "V" || letter === "W" || letter === "X" || letter === "Y") return "Acidentes e causas externas";
+  if (letter === "Z") return "Exames e acompanhamento";
+  if (letter === "U") return "Códigos especiais";
+  return "";
+}
+
+export function cidDetailsForReport(value: string): CidDetails {
+  const details = cidDetailsFromValue(value);
+  if (details.category !== "Cadastrados no ponto" || !details.hasCode) return details;
+  const group = cidChapterGroup(details.code);
+  if (!group) return details;
+  return {
+    ...details,
+    category: group,
+    label: `${group} - ${details.code} - ${details.description}`,
+  };
+}
+
 export function standardizeCidValue(value: string) {
   return cidDetailsFromValue(value).label;
 }

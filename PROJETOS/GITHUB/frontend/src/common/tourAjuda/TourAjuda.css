@@ -1,0 +1,241 @@
+/* Acima de tudo do layout, inclusive drawer (60) e flyout (70) da sidebar. */
+.tour {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+}
+
+/* Engole cliques na tela enquanto o tour está aberto. */
+.tour__bloqueio {
+  position: absolute;
+  inset: 0;
+}
+
+/* O "buraco" iluminado: a sombra gigante é o cinza que cobre o resto da
+   tela. Ele desliza de um elemento pro outro pela transition. */
+.tour__foco {
+  position: fixed;
+  border-radius: 10px;
+  box-shadow: 0 0 0 9999px rgba(10, 14, 24, 0.62);
+  pointer-events: none;
+  transition:
+    top 0.4s cubic-bezier(0.4, 0, 0.2, 1),
+    left 0.4s cubic-bezier(0.4, 0, 0.2, 1),
+    width 0.4s cubic-bezier(0.4, 0, 0.2, 1),
+    height 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.tour__foco::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border: 2px solid #14a38b;
+  border-radius: 12px;
+  animation: tour-pulso 1.6s ease-out infinite;
+}
+
+.tour__foco.is-sem-alvo::after {
+  display: none;
+}
+
+@keyframes tour-pulso {
+  0% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+}
+
+.tour__card {
+  position: fixed;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  width: 420px;
+  max-width: calc(100vw - 32px);
+  transition:
+    top 0.4s cubic-bezier(0.4, 0, 0.2, 1),
+    left 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.tour__mascote {
+  flex-shrink: 0;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.25));
+}
+
+.tour__balao {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px 16px 12px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+  animation: tour-balao-entra 0.25s ease-out;
+}
+
+/* Rabinho do balão apontando pro mascote. */
+.tour__balao::before {
+  content: "";
+  position: absolute;
+  left: -7px;
+  bottom: 22px;
+  width: 12px;
+  height: 12px;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  transform: rotate(45deg);
+}
+
+@keyframes tour-balao-entra {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.tour__balao-topo {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text);
+  font-size: 15px;
+}
+
+.tour__fechar {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 2px;
+  margin: -2px -4px 0 0;
+  border-radius: 4px;
+}
+
+.tour__fechar:hover {
+  color: var(--text);
+}
+
+.tour__texto {
+  margin: 8px 0 12px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.tour__texto-resto {
+  visibility: hidden;
+}
+
+.tour__rodape {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tour__contador {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.tour__botoes {
+  display: flex;
+  gap: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour__foco,
+  .tour__card {
+    transition: none;
+  }
+  .tour__foco::after,
+  .tour__balao {
+    animation: none;
+  }
+}
+
+/* ---------- Modo pergunta (18/12/2026) ----------
+   Tela parada com um véu leve; contorno tracejado em tudo que o mascote sabe
+   explicar; o item debaixo do mouse acende e o mascote aparece ao lado. */
+.tour__bloqueio--explorar {
+  background: rgba(10, 14, 24, 0.18);
+  cursor: help;
+}
+.tour-explorar__marca {
+  position: fixed;
+  border: 1.5px dashed color-mix(in srgb, #14a38b 55%, transparent);
+  border-radius: 10px;
+  pointer-events: none;
+  transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+}
+.tour-explorar__marca.is-ativa {
+  border: 2px solid #14a38b;
+  background: color-mix(in srgb, #14a38b 8%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, #14a38b 22%, transparent);
+}
+.tour-explorar__barra {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100vw - 24px);
+  padding: 8px 10px 8px 16px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  font-size: 14px;
+  animation: tour-balao-entra 0.25s ease-out;
+}
+.tour-explorar__barra .btn {
+  padding: 5px 12px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.tour-explorar__card {
+  width: 380px;
+}
+.tour-explorar__texto {
+  white-space: pre-line;
+}
+@media (max-width: 600px) {
+  .tour-explorar__barra {
+    top: auto;
+    bottom: 12px;
+    font-size: 13px;
+    border-radius: 14px;
+  }
+}
+
+/* No celular: letra maior e
+   botões grandes para o dedo. */
+@media (max-width: 600px) {
+  .tour__balao-topo {
+    font-size: 17px;
+  }
+  .tour__texto {
+    font-size: 16px;
+  }
+  .tour__rodape .btn,
+  .tour__rodape button {
+    min-height: 44px;
+    padding-left: 16px;
+    padding-right: 16px;
+    font-size: 15px;
+  }
+}

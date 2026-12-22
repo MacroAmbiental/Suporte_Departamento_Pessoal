@@ -51,6 +51,8 @@ import {
   X, PowerOff, RotateCcw
 } from "lucide-react";
 import parseExcelFile from "@/utils/xlsxImport";
+import { avisar } from "@/common/movimento/avisos";
+import { perguntar } from "@/common/movimento/perguntas";
 
 const benefitTypes: BenefitType[] = ["transport", "meal", "food", "health", "dental", "custom"];
 const SCREEN_WRITE_EFFECTS_ENABLED = import.meta.env.VITE_ENABLE_SCREEN_WRITE_EFFECTS === "true";
@@ -1128,7 +1130,7 @@ export default function Companies() {
       .catch(() => undefined)
       .then(task)
       .catch((error) => {
-        alert(error instanceof Error ? error.message : "Não foi possível salvar o grupo no banco de dados.");
+        avisar({ tipo: "erro", titulo: "Grupo não salvo.", texto: error instanceof Error ? error.message : undefined });
       });
   }
 
@@ -1467,7 +1469,7 @@ export default function Companies() {
       );
       if (targetCompanyId === null) return false;
       if (!targetCompanyId) {
-        alert("Cadastre outra empresa antes de realocar.");
+        avisar({ tipo: "alerta", titulo: "Falta outra empresa.", texto: "Cadastre uma antes de realocar os vínculos." });
         return false;
       }
 
@@ -1578,7 +1580,7 @@ export default function Companies() {
       if (result === false) return;
       setDeleteRequest(null);
     } catch (error) {
-      alert(error instanceof Error ? error.message : "Não foi possível concluir a exclusão.");
+      avisar({ tipo: "erro", titulo: "Exclusão não concluída.", texto: error instanceof Error ? error.message : undefined });
     } finally {
       setDeleteRequestBusy(false);
     }
@@ -1593,7 +1595,7 @@ export default function Companies() {
       if (result === false) return;
       setDeleteRequest(null);
     } catch (error) {
-      alert(error instanceof Error ? error.message : "Não foi possível realocar os vínculos.");
+      avisar({ tipo: "erro", titulo: "Vínculos não realocados.", texto: error instanceof Error ? error.message : undefined });
     } finally {
       setDeleteRequestBusy(false);
     }
@@ -1640,7 +1642,8 @@ export default function Companies() {
 
     const config = configs[methodName];
     if (!config || typeof actions[methodName] !== "function") {
-      alert(`A função ${methodName} não existe no useDomainData. Crie essa função no hook para a exclusão funcionar.`);
+      console.error(`A função ${methodName} não existe no useDomainData.`);
+      avisar({ tipo: "erro", titulo: "Esta exclusão ainda não funciona aqui.", texto: "Avise o TI." });
       return;
     }
 
@@ -1948,7 +1951,7 @@ export default function Companies() {
       const existing = nodeForm.id ? companyOrganizationNodes.find((node) => node.id === nodeForm.id) : undefined;
 
       if (nodeForm.id && parentId === nodeForm.id) {
-        alert("Um item nao pode ser pai dele mesmo.");
+        avisar({ tipo: "alerta", titulo: "Um item não pode ficar dentro dele mesmo.", texto: "Escolha outro nível acima." });
         return;
       }
 
@@ -1964,7 +1967,7 @@ export default function Companies() {
       });
       resetNodeForm();
     } catch (error) {
-      alert(error instanceof Error ? error.message : "Nao foi possivel salvar a estrutura.");
+      avisar({ tipo: "erro", titulo: "Estrutura não salva.", texto: error instanceof Error ? error.message : undefined });
     }
   }
 
@@ -2013,7 +2016,7 @@ export default function Companies() {
       });
       resetAssignmentForm();
     } catch (error) {
-      alert(error instanceof Error ? error.message : "Nao foi possivel salvar o vinculo.");
+      avisar({ tipo: "erro", titulo: "Vínculo não salvo.", texto: error instanceof Error ? error.message : undefined });
     }
   }
 
@@ -2047,7 +2050,7 @@ export default function Companies() {
   function startChangeCompanyStructure() {
     const targetCompanyId = managerCompanyId || selectedCompanyId;
     if (!targetCompanyId) {
-      alert("Selecione uma empresa para alterar a estrutura.");
+      avisar({ tipo: "alerta", titulo: "Escolha uma empresa", texto: "para alterar a estrutura." });
       return;
     }
 
@@ -2066,13 +2069,13 @@ export default function Companies() {
       || "";
 
     if (!targetGroupId) {
-      alert("Selecione um grupo para alterar a estrutura.");
+      avisar({ tipo: "alerta", titulo: "Escolha um grupo", texto: "para alterar a estrutura." });
       return;
     }
 
     const group = companyGroups.find((item) => item.id === targetGroupId);
     if (!group) {
-      alert("Grupo não encontrado.");
+      avisar({ tipo: "erro", titulo: "Grupo não encontrado.", texto: "Ele pode ter sido apagado. Recarregue a página." });
       return;
     }
 
@@ -2089,7 +2092,7 @@ export default function Companies() {
       || "";
 
     if (!targetGroupId) {
-      alert("Selecione um grupo para visualizar a empresa virtual.");
+      avisar({ tipo: "alerta", titulo: "Escolha um grupo", texto: "para ver a empresa virtual." });
       return;
     }
 
@@ -2102,13 +2105,13 @@ export default function Companies() {
   async function exportCompanyStructure() {
     const targetCompanyId = managerCompanyId || selectedCompanyId;
     if (!targetCompanyId) {
-      alert("Selecione uma empresa para exportar a estrutura.");
+      avisar({ tipo: "alerta", titulo: "Escolha uma empresa", texto: "para exportar a estrutura." });
       return;
     }
 
     const company = data.companies.find((item) => item.id === targetCompanyId);
     if (!company) {
-      alert("Empresa não encontrada.");
+      avisar({ tipo: "erro", titulo: "Empresa não encontrada.", texto: "Ela pode ter sido apagada. Recarregue a página." });
       return;
     }
 
@@ -2330,7 +2333,7 @@ async function applyImportedRows(rows: Record<string, string>[]) {
     closeStructureWizard();
   } catch (err) {
     console.error(err);
-    alert("Erro ao importar a estrutura. Verifique se o arquivo segue o modelo exibido na tela.");
+    avisar({ tipo: "erro", titulo: "Importação não concluída.", texto: "Confira se o arquivo segue o modelo da tela." });
   } finally {
     setImportSummary({ created: created ?? 0, skipped: skipped ?? 0 });
     setImporting(false);
@@ -2348,7 +2351,7 @@ async function handleImportExcel(file?: File) {
   } catch (err) {
     // eslint-disable-next-line no-console
     console.error(err);
-    alert("Erro ao ler o arquivo. Verifique o formato.");
+    avisar({ tipo: "erro", titulo: "Não deu para ler o arquivo.", texto: "Use o modelo em Excel da tela." });
   }
 }
 
@@ -2718,7 +2721,7 @@ function closeCompanyStructure() {
 
 function clearDatabaseFromScreen() {
   if (!canUseTiTools) {
-    alert("Somente usuários do Setor TI podem limpar o banco.");
+    avisar({ tipo: "alerta", titulo: "Só o TI pode limpar o banco." });
     return;
   }
 
@@ -2770,7 +2773,7 @@ function clearDatabaseFromScreen() {
       setActiveTab("companies");
       closeForm();
       window.localStorage.removeItem("macro-dp:user");
-      alert("Banco limpo. Os administradores cadastrados no banco foram preservados para acesso administrativo.");
+      avisar({ tipo: "sucesso", titulo: "Banco limpo.", texto: "Os administradores continuam com acesso." });
       return true;
     },
   });
@@ -3304,7 +3307,7 @@ function clearDatabaseFromScreen() {
         updatedAt: new Date().toISOString(),
       });
     } catch (error) {
-      alert(error instanceof Error ? error.message : "Não foi possível atualizar o vínculo do funcionário no grupo.");
+      avisar({ tipo: "erro", titulo: "Vínculo do funcionário não atualizado.", texto: error instanceof Error ? error.message : undefined });
     }
   }
 
@@ -3316,7 +3319,7 @@ function clearDatabaseFromScreen() {
       group.id !== groupWizardDraft.id && normalizeStructureName(group.name) === normalizedGroupName
     ));
     if (duplicatedName) {
-      alert("Já existe um grupo com esse nome. Use um nome diferente.");
+      avisar({ tipo: "alerta", titulo: "Já existe um grupo com esse nome.", texto: "Use outro." });
       return;
     }
 
@@ -3758,13 +3761,13 @@ function clearDatabaseFromScreen() {
     const normalizedName = normalizeStructureName(groupNodeForm.nome);
     const duplicated = selectedGroupUnits.some((unit) => unit.id !== groupNodeForm.id && unit.type === groupNodeForm.tipo && normalizeStructureName(unit.name) === normalizedName && (unit.type !== "team" || (unit.parentUnitId || rootParentValue) === groupNodeForm.parentId));
     if (duplicated) {
-      alert("Já existe um item com esse nome nesse nível do grupo.");
+      avisar({ tipo: "alerta", titulo: "Esse nome já existe neste nível.", texto: "Use outro." });
       return;
     }
     const parentUnitId = groupNodeForm.tipo === "department" ? "" : (groupNodeForm.parentId === rootParentValue ? "" : groupNodeForm.parentId);
     const renamedTeam = isTeamRename(groupNodeForm.id, groupNodeForm.tipo, groupNodeForm.nome);
     if (renamedTeam && !groupNodeForm.validoDesde) {
-      alert("Informe a partir de quando o nome novo vale.");
+      avisar({ tipo: "alerta", titulo: "Falta a data do nome novo.", texto: "Diga a partir de quando ele vale." });
       return;
     }
     const nextUnit: CompanyGroupUnit = {
@@ -3874,7 +3877,7 @@ function clearDatabaseFromScreen() {
       });
       resetGroupAssignmentForm();
     } catch (error) {
-      alert(error instanceof Error ? error.message : "Não foi possível salvar o vínculo do grupo.");
+      avisar({ tipo: "erro", titulo: "Vínculo do grupo não salvo.", texto: error instanceof Error ? error.message : undefined });
     }
   }
 
@@ -3945,7 +3948,7 @@ function clearDatabaseFromScreen() {
         <div>
           <h1 className="page-title">Empresas</h1>
           <p className="page-subtitle">
-            Gerencie empresas, departamentos, setores, subsetores, benefícios e módulos de forma limpa e organizada.
+            Empresas, departamentos, setores, subsetores, benefícios e módulos.
           </p>
         </div>
         <div className="page-header-actions companies-header-actions">
@@ -3965,7 +3968,7 @@ function clearDatabaseFromScreen() {
         {!modalDrafts.drafts.length && <p className="muted">Nenhum rascunho salvo.</p>}
         <div className="companies-drafts-list">{modalDrafts.drafts.map(draft => <article key={draft.id} className="companies-draft-item">
           <div><strong>{draft.title}</strong><small>Salvo em {new Date(draft.updatedAt).toLocaleString('pt-BR')}{draft.payload.kind === 'group' ? ' · Etapa ' + draft.payload.groupWizardStep + ' de 4' : ''}</small></div>
-          <div><button type="button" className="btn btn-primary" disabled={Boolean(modalDraft)} onClick={() => resumeModalDraft(draft)}>Continuar</button><button type="button" className="btn btn-secondary" disabled={Boolean(modalDraft)} onClick={() => { if (window.confirm('Excluir este rascunho?')) modalDrafts.remove(draft.id); }}>Excluir</button></div>
+          <div><button type="button" className="btn btn-primary" disabled={Boolean(modalDraft)} onClick={() => resumeModalDraft(draft)}>Continuar</button><button type="button" className="btn btn-secondary" disabled={Boolean(modalDraft)} onClick={async () => { if (await perguntar({ titulo: "Excluir este rascunho?", texto: "O cadastro começado some e não dá para recuperar.", confirmar: "Excluir", perigo: true })) modalDrafts.remove(draft.id); }}>Excluir</button></div>
         </article>)}</div>
       </section>
 
@@ -3977,7 +3980,7 @@ function clearDatabaseFromScreen() {
 
           <div className="import-summary-content">
             <p>
-              Criados: <strong>{importSummary.created}</strong> — Pulados/Erro: <strong>{importSummary.skipped}</strong>
+              Criados: <strong>{importSummary.created}</strong>. Pulados ou com erro: <strong>{importSummary.skipped}</strong>
             </p>
 
             <div className="table-wrap import-report-table-wrap">
@@ -4909,7 +4912,7 @@ function clearDatabaseFromScreen() {
             <form className="panel form-card" onSubmit={submitModule}>
               <div className="panel-header">
                 <h2 className="panel-title">
-                  <GitBranch size={18} /> {isEditing ? "Editar módulo" : "Novo módulo customizado"}
+                  <GitBranch size={18} /> {isEditing ? "Editar módulo" : "Novo módulo personalizado"}
                 </h2>
                 <button className="btn btn-secondary" type="button" onClick={modalDrafts.save}>Salvar rascunho</button>{modalDrafts.notice && <small role="status">{modalDrafts.notice}</small>}{modalDrafts.error && <small role="alert">{modalDrafts.error}</small>}
                 <button className="btn btn-secondary" type="button" onClick={closeForm}>
@@ -5912,7 +5915,7 @@ function clearDatabaseFromScreen() {
                       <div className="group-selected-empty">
                         <GitBranch size={24} />
                         <strong>Nenhuma estrutura cadastrada</strong>
-                        <span>Crie os níveis do grupo para começar a customizar a árvore organizacional.</span>
+                        <span>Crie os níveis do grupo para montar a árvore da organização.</span>
                       </div>
                     ) : (
                       <div className="group-wizard-level-tabs">
@@ -6803,7 +6806,7 @@ Departamento: Qualidade e Segurança
           </div>
 
           <p className="page-subtitle">
-            As equipes criadas aqui ficam salvas na coleção teams do Firestore e aparecem depois no cadastro do funcionário, no campo Equipe.
+            As equipes criadas aqui aparecem no cadastro do funcionário, no campo Equipe.
           </p>
 
           {wizardTeams.map((team, index) => (
